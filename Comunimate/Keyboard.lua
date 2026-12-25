@@ -918,9 +918,9 @@ function KB:BuildComboWatcher()
 	w:SetPoint("TOPLEFT")
 	w.held = {}
 	w:SetScript("OnGamePadButtonDown", function(frame, button)
-		frame.held[button] = true
-		if button == "PADDDOWN" and frame.held.PADLSHOULDER and frame.held.PADRSHOULDER
-			and ns.db.takeOverChatCombo and not KB:IsShown() and not InCombatLockdown() then
+		frame.held[button] = GetTime()
+		if button == "PADDDOWN" and ns.db.takeOverChatCombo and not KB:IsShown() and not InCombatLockdown()
+			and ns.ShouldersHeld(frame.held) then
 			frame:SetPropagateKeyboardInput(false)  -- keep the game's chat box closed
 			if ns.db.debug then ns:Print("chat combo caught: opening keyboard") end
 			KB:Show()
@@ -972,8 +972,8 @@ end
 function KB:OnButton(button, down)
 	-- Remember held shoulders so L1 + R1 + D-Down can switch the small box to the keyboard.
 	self.held = self.held or {}
-	self.held[button] = down or nil
-	if down and button == "PADDDOWN" and self.compact and self.held.PADLSHOULDER and self.held.PADRSHOULDER then
+	self.held[button] = down and GetTime() or nil
+	if down and button == "PADDDOWN" and self.compact and ns.ShouldersHeld(self.held) then
 		self:SetCompact(false)
 		self:RefreshAll()
 		return

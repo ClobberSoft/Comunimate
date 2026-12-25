@@ -64,5 +64,5 @@ ComunimateVoice\.venv\Scripts\python.exe ComunimateVoice\helper.py
 
 1. Bump `## Version:` in `Comunimate/Comunimate.toc` (and `VERSION` in `ComunimateVoice/helper.py`).
 2. Build the installer.
-3. Zip the `Comunimate` folder as `Comunimate-addon-<version>.zip`.
+3. Make the add-on zip with `tools/make_addon_zip.py` (`release/Comunimate-addon-<version>.zip`). Don't use Windows' Compress-Archive, because it writes backslash paths that add-on sites can misread.
 4. Create a GitHub release with both files and the changelog entry.

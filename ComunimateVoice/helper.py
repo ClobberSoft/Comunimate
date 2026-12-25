@@ -30,7 +30,7 @@ import pystray
 from PIL import Image
 
 APP_NAME = "Comunimate"
-VERSION = "0.12.3"
+VERSION = "0.12.4"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 WIKI_URL = "https://github.com/ClobberSoft/Comunimate/wiki"
 KOFI_URL = "https://ko-fi.com/clobbersoft"

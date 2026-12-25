@@ -92,6 +92,7 @@ BINDING_NAME_COMUNIMATE_VOICE_START = "Voice: start listening (used by Comunimat
 BINDING_NAME_COMUNIMATE_VOICE_STOP = "Voice: stop listening (used by Comunimate Voice)"
 
 function Comunimate_Toggle()
+	if ns.db and ns.db.debug then ns:Print("keyboard toggled by a key binding") end
 	if ns.Keyboard then ns.Keyboard:Toggle() end
 end
 

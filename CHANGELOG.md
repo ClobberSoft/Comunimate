@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.4
+- **Fixed:** the keyboard could open by itself while you were in a game menu (bags, crafting...). After a menu was opened with L1 + R1, a plain D-Down could be mistaken for the chat combo. Comunimate now checks which buttons are really held.
+
 ## 0.12.3
 - **Support Comunimate:** a Ko-fi link in Settings → About (and a shortcut at the bottom of the settings sidebar). The tray menu has **Support on Ko-fi** and **Help and wiki**.
 

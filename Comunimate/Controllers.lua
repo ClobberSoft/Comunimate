@@ -128,6 +128,41 @@ function ns.IconPath(name)
 	return ICON_PATH .. ns.GetController().iconFolder .. "\\" .. name
 end
 
+-- Is a controller button physically held right now? true / false, or nil when
+-- the game can't say. Always ask instead of remembering presses: while a game
+-- menu (bags, crafting...) is open it can take the controller, so an add-on
+-- may hear a button go down and never hear it come back up.
+function ns.PadDown(button)
+	if C_GamePad and C_GamePad.GetDeviceMappedState and C_GamePad.ButtonBindingToIndex then
+		local ok, index = pcall(C_GamePad.ButtonBindingToIndex, button)
+		local ok2, state = pcall(C_GamePad.GetDeviceMappedState)
+		if ok and ok2 and type(index) == "number" and type(state) == "table" and type(state.buttons) == "table" then
+			return state.buttons[index + 1] == true  -- the index is 0-based
+		end
+	end
+	if IsKeyDown then
+		local ok, down = pcall(IsKeyDown, button)
+		if ok then return down and true or false end
+	end
+	return nil
+end
+
+-- Are L1 and R1 both held (the first half of the chat combo)? `pressed` holds
+-- when each button was last heard going down; it's only used, and only while
+-- fresh, if the game can't tell us directly.
+local PRESS_FRESH = 3
+function ns.ShouldersHeld(pressed)
+	for _, button in ipairs({ "PADLSHOULDER", "PADRSHOULDER" }) do
+		local down = ns.PadDown(button)
+		if down == nil then
+			local at = pressed and pressed[button]
+			down = at ~= nil and GetTime() - at < PRESS_FRESH
+		end
+		if not down then return false end
+	end
+	return true
+end
+
 function ns.GetAction(button)
 	local overrides = ns.db and ns.db.bindings
 	if overrides and overrides[button] ~= nil then
