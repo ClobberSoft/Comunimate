@@ -1,13 +1,20 @@
 # Changelog
 
-## 0.13.0
-- **Talk while you play.** Talking no longer takes the controller: run, fight, jump and use menus while it listens. The old box is gone.
-- **New voice bar:** just a golden mic and a text box. The mic pulses while it's listening. Settings → Voice bar to resize or move it.
-- **Much faster.** Your words show up in well under a second on most PCs (about 0.6 s instead of 3 s on the PC it's built on). Long messages are worked out while you're still talking.
-- **Tap to talk:** tap the mic button to start, tap again when you're done. Holding still works. Settings → Voice → **Talk button works by**: Tap or hold, Tap, or Hold.
-- **Tap to send:** when your words are on the bar, one tap sends them, even mid-fight. Or pick **When you're done talking: Send right away**. (This replaces "Send right after speaking" in the tray menu, so choose it again in game if you used it.)
-- The bar shows where your message is going before you send it.
-- A quick tap no longer opens the keyboard unless you pick Hold. L1 + R1 + D-Down opens it as before, and brings along whatever you just said.
+## 0.13.0: Faster. Way faster.
+
+**Nearly 5x faster voice.** You stop talking, and about 0.6 seconds later your words are on screen. It used to take 3. Good luck beating that with your thumbs. *(Measured on the PC it's built on; yours may differ.)*
+
+- ⚡ **It works while you're still talking.** Long rant about the last pull? It's already writing it down before you finish.
+- ⚔️ **Talk while you fight.** Run, jump, swing, panic. Voice never touches your controls now. The boss won't wait for you to type, and you don't have to.
+- 🎤 **Meet the golden mic.** The giant box is gone. In its place: a small bar with a mic that pulses while it listens. Resize or move it in Settings → Voice bar.
+- 👆 **Tap. Talk. Tap.** No more holding the button like a walkie-talkie (you still can, we don't judge). Pick your style in Settings → Voice.
+- 🚀 **One more tap and it's in chat**, even mid-fight, and you see where it's going first. Feeling brave? Choose **Send right away** and skip the check. What could go wrong.
+
+**Heads up**
+- Restart WoW completely after updating. This version adds new files that `/reload` may miss.
+- **Send right after speaking** moved from the tray menu to Settings → Voice → **When you're done talking**. If you used it, choose it again there.
+- A quick tap of the mic button no longer opens the keyboard, unless you choose Hold. L1 + R1 + D-Down still does, and brings along whatever you just said.
+- WoW blocks all add-on chat during boss fights and Mythic+. Your words wait on the bar for up to 90 seconds; open the keyboard to send them afterwards.
 
 ## 0.12.4
 - **Fixed:** the keyboard could open by itself while you were in a game menu (bags, crafting...). After a menu was opened with L1 + R1, a plain D-Down could be mistaken for the chat combo. Comunimate now checks which buttons are really held.
