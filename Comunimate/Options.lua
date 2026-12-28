@@ -80,6 +80,10 @@ local function get(key) return ns.db[key] end
 local function set(key, value)
 	ns.db[key] = value
 	ns:ApplySettings(key)
+	-- The app reads these from WoW's saved settings, written on /reload.
+	if key == "talkMode" or key == "voiceSend" then
+		ns:Print("saved. Type /reload so the Comunimate app picks it up.")
+	end
 end
 
 ----------------------------------------------------------------------
@@ -554,19 +558,38 @@ local PAGES = {
 		label = "Voice",
 		intro = "Talk instead of typing. Needs the Comunimate app (the orc in your system tray).",
 		rows = {
-			{ kind = "choice", key = "voiceShowsKeyboard", label = "When you talk, show",
-				desc = "Small box: just \"Listening to your wisdom\" and your words, ready to send. "
-					.. "Keyboard: the full keyboard.",
-				choices = { { false, "Small box" }, { true, "Keyboard" } } },
+			{ kind = "choice", key = "talkMode", label = "Talk button works by",
+				desc = "Tap: once to start, again when you're done, thumbs free in between. /reload after changing.",
+				choices = { { "both", "Tap or hold" }, { "tap", "Tap" }, { "hold", "Hold" } } },
+			{ kind = "choice", key = "voiceSend", label = "When you're done talking",
+				desc = "Check: see your words, then tap to send. /reload after changing.",
+				choices = { { "check", "Check first" }, { "send", "Send right away" } } },
+			{ kind = "choice", key = "voiceShowsKeyboard", label = "While you talk, show",
+				desc = "The small bar never gets in the way of playing. The keyboard takes over the controller.",
+				choices = { { false, "Small bar" }, { true, "Keyboard" } } },
 			{ kind = "talk", device = "pad", label = "Talk button (controller)",
-				desc = "Hold it to talk. Pick any button. /reload after changing." },
+				desc = "Pick any button. /reload after changing." },
 			{ kind = "talk", device = "key", label = "Talk key (keyboard or mouse)",
-				desc = "For keyboard players: hold it to talk. /reload after changing." },
+				desc = "For keyboard players. /reload after changing." },
 			{ kind = "toggle", key = "voiceOpensKeyboard", label = "Talking opens Comunimate",
 				desc = "Off: your words go straight into whatever text box is open." },
-			{ kind = "info", label = "How it works",
-				desc = "Hold, talk, let go. Start with \"Say in party chat\" (or raid, guild, say, yell, general) "
-					.. "to pick the channel. Microphone choice: right-click the orc in the system tray." },
+		},
+	},
+	{
+		label = "Voice bar",
+		intro = "The mic and text box you see while you talk. You can keep playing the whole time.",
+		rows = {
+			{ kind = "slider", key = "voiceBarScale", label = "Bar size", desc = "Make the bar bigger or smaller.",
+				min = 0.6, max = 1.6, step = 0.05, fmt = "%d%%", mult = 100 },
+			{ kind = "button", label = "Preview", desc = "Show the bar for 10 seconds. Drag it with the mouse to move it.",
+				text = "Show bar", run = function() ns.Voice:ShowPreview() end },
+			{ kind = "button", label = "Position", desc = "Put the bar back in its starting spot.",
+				text = "Reset position", run = function() ns.db.voiceBarPosition = nil; ns:ApplySettings("voiceBarPosition") end },
+			{ kind = "info", label = "Pick the channel by voice",
+				desc = "Start with \"Say in party chat\" (or raid, guild, say, yell, general, trade), or \"Reply\"." },
+			{ kind = "info", label = "While your words are on the bar",
+				desc = "Tap the talk button to send, hold it to add more, or open the keyboard to edit. "
+					.. "Right-click the bar to throw them away. They go away by themselves after 20 seconds." },
 		},
 	},
 	{

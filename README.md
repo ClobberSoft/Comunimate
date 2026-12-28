@@ -4,7 +4,7 @@
 
 - **Split on-screen keyboard.** Each stick steers a ring over its half of the keys; L2 / R2 type. WoW-aware word suggestions (LFM, OOM, Molten Core...) that learn how you talk.
 - **Swipe typing.** Hold L2, trace a word with the stick, let go. It guesses the word live as you trace (10,000-word dictionary plus WoW terms), adds spaces, capitals and apostrophes for you, and leaves a glowing trail in the color you pick.
-- **Talk instead of typing.** Hold the mic button (or any button or key you choose), speak, let go. Your words appear, ready to send. Speech recognition runs **on your PC**, nothing is sent online.
+- **Talk instead of typing.** Tap the mic button (or any button or key you choose), speak, tap again. **Keep running and fighting the whole time.** Your words appear in a small bar, and one more tap sends them. Speech recognition runs **on your PC**, nothing is sent online.
 - **Pick the channel by voice.** "Say in party chat, we need a tank" goes to party. Works for say, yell, party, raid, instance, guild, general and trade, and "Reply, on my way" whispers back to whoever whispered you last.
 - **A mascot that reacts.** Any race, Horde, Alliance or Skyborne, male or female, in Cute, Epic or Anime style. Calm while you're quiet, shouting while you talk.
 - **Full settings window** you can drive with the controller: remap every button, sizes, stick feel, voice options.
@@ -33,7 +33,7 @@ No admin rights needed. Uninstall from Windows Settings → Apps.
 | Do this | Get this |
 |---|---|
 | **L1 + R1 + D-Down** | The full keyboard |
-| **Hold the mic button**, talk, let go | A small "Listening to your wisdom..." box with your words, ready to send |
+| **Tap the mic button**, talk, tap again (or hold it while you talk) | A small bar with your words. Tap once more to send. You can keep playing the whole time |
 | **Click your mascot** | Settings |
 | `/cm` / `/cm options` | Keyboard / settings |
 
@@ -99,6 +99,8 @@ powershell -ExecutionPolicy Bypass -File ComunimateVoice\build.ps1
 The version comes from `## Version:` in `Comunimate/Comunimate.toc`. Output: `release/Comunimate-Setup-<version>.exe`.
 
 **Word list and swipe:** `tools/make_words.py` rebuilds `Comunimate/Words.lua`. `tools/test_swipe.py` runs the add-on's swipe code against simulated stick traces and reports accuracy.
+
+**Tests:** `tools/test_talk.py` (talk button), `tools/test_voice_bar.py` (the add-on in a stand-in for WoW) and `tools/test_combo.py` (chat combo).
 
 **Art:** see [art/ART_GUIDE.md](art/ART_GUIDE.md). New mascot pictures go through `tools/mascot_art.py import <folder>`, and a new banner through `tools/make_header.py`.
 

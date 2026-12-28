@@ -58,17 +58,20 @@ DEFAULT_CONFIG = {
     "microphone": None,
     "game_processes": ["wow.exe", "wowclassic.exe", "wowb.exe", "wowt.exe", "wowforever.exe"],
     "only_when_game_focused": True,
-    "auto_send": False,
+    "cpu_threads": 4,  # recognition is short bursts; leave the other cores to the game
     "add_trailing_space": True,
     "strip_trailing_period": True,
     "beep": True,
     "rumble": False,
     "max_chars": 255,
     # WoW doesn't pass the PS5 mic button to add-ons when the keyboard is closed,
-    # so we tell the add-on with key combos it listens for (opens chat + "Listening...").
+    # so we tell the add-on what's happening with key combos it listens for.
     "signal_addon": True,
     "signal_start_key": "CTRL-SHIFT-F10",
     "signal_stop_key": "CTRL-SHIFT-F11",
+    "signal_text_key": "CTRL-SHIFT-F9",   # your words are about to be typed
+    "signal_done_key": "CTRL-SHIFT-F12",  # that was all of them (or there were none)
+    "signal_send_key": "CTRL-SHIFT-F8",   # send the message
     "vocabulary": "",
     "replacements": {},
 }
@@ -193,6 +196,10 @@ class Recorder:
     """
 
     BLOCK = 1024
+    # While you're still talking, everything up to a pause is handed over early
+    # so only the last bit is left to recognize when you finish.
+    PART_SECONDS = 3.0   # at least this much speech
+    PAUSE_SECONDS = 0.6  # then this much quiet
 
     def __init__(self, device, preroll_seconds: float = 0.35):
         self.lock = threading.Lock()
@@ -227,11 +234,29 @@ class Recorder:
             self.chunks = list(self.preroll)
             self.recording = True
 
+    def take_part(self) -> np.ndarray | None:
+        """The speech so far, if you've just paused. Keeps recording."""
+        pause = max(1, round(self.PAUSE_SECONDS * self.rate / self.BLOCK))
+        least = round(self.PART_SECONDS * self.rate / self.BLOCK)
+        with self.lock:
+            if not self.recording or len(self.chunks) < least + pause:
+                return None
+            loud = [float(np.sqrt(np.mean(c ** 2))) for c in self.chunks]  # 0.06 s each
+            speech = float(np.percentile(loud, 90))
+            if speech < 0.003 or max(loud[-pause:]) > speech * 0.12:
+                return None
+            cut = len(self.chunks) - pause // 2  # leave half the pause for each side
+            data, self.chunks = self.chunks[:cut], self.chunks[cut:]
+        return self._join(data)
+
     def stop(self) -> np.ndarray:
         with self.lock:
             self.recording = False
             data, self.chunks = self.chunks, []
             self.preroll.clear()
+        return self._join(data)
+
+    def _join(self, data: list) -> np.ndarray:
         if not data:
             return np.zeros(0, dtype=np.float32)
         audio = np.concatenate(data)
@@ -272,15 +297,67 @@ class Transcriber:
         self.cfg = cfg
         log(f"Loading speech model '{cfg['model']}'...")
         try:
-            self.model = WhisperModel(cfg["model"], device=cfg["device"], compute_type=cfg["compute_type"])
+            self.model = WhisperModel(cfg["model"], device=cfg["device"], compute_type=cfg["compute_type"],
+                                      cpu_threads=int(cfg["cpu_threads"]))
         except Exception as e:
             if cfg["device"] == "cpu":
                 raise
             log(f"Could not use device '{cfg['device']}' ({e}); falling back to CPU.")
-            self.model = WhisperModel(cfg["model"], device="cpu", compute_type="int8")
+            self.model = WhisperModel(cfg["model"], device="cpu", compute_type="int8",
+                                      cpu_threads=int(cfg["cpu_threads"]))
+        self._tokenizer = None
+        self.transcribe(np.zeros(SAMPLE_RATE, dtype=np.float32), warm_up=True)  # the first run is slow
         log("Speech model ready.")
 
-    def transcribe(self, audio: np.ndarray) -> str:
+    # Whisper normally works on a fixed 30-second window, so "okay" costs as much
+    # as a speech. We hand it only what you said plus a little silence, which is
+    # about three times faster, and redo it the normal way if it looks wrong.
+    WINDOW_MARGIN = 250  # frames of silence after the speech (100 = 1 second)
+    MAX_FRAMES = 3000    # 30 seconds
+
+    def transcribe(self, audio: np.ndarray, warm_up: bool = False) -> str:
+        from faster_whisper.vad import get_speech_timestamps
+        if not warm_up:
+            speech = get_speech_timestamps(audio)
+            if not speech:
+                return ""
+            pad = SAMPLE_RATE // 5
+            audio = audio[max(0, speech[0]["start"] - pad): speech[-1]["end"] + pad]
+        if len(audio) / 160 + self.WINDOW_MARGIN > self.MAX_FRAMES:
+            return self._transcribe_full(audio)
+        text, sure = self._transcribe_short(audio)
+        return text if sure or warm_up else self._transcribe_full(audio)
+
+    def _transcribe_short(self, audio: np.ndarray) -> tuple[str, bool]:
+        """One quick pass. Returns (text, does it look right?)."""
+        from faster_whisper.audio import pad_or_trim
+        from faster_whisper.tokenizer import Tokenizer
+        from faster_whisper.transcribe import get_compression_ratio, get_suppressed_tokens
+        m = self.model
+        if self._tokenizer is None:
+            multilingual = m.model.is_multilingual
+            self._tokenizer = Tokenizer(m.hf_tokenizer, multilingual, task="transcribe",
+                                        language=(self.cfg["language"] or "en") if multilingual else "en")
+            self._suppress = get_suppressed_tokens(self._tokenizer, [-1])
+        tok = self._tokenizer
+        features = m.feature_extractor(audio)
+        frames = min(self.MAX_FRAMES, (features.shape[-1] + self.WINDOW_MARGIN + 99) // 100 * 100)
+        encoded = m.encode(pad_or_trim(features, frames))
+        vocabulary = self.cfg["vocabulary"]
+        prompt = m.get_prompt(tok, tok.encode(" " + vocabulary.strip()) if vocabulary else [],
+                              without_timestamps=True)
+        # Fast speech is about 5 tokens a second; far beyond that it's babbling.
+        limit = min(m.max_length, len(prompt) + 20 + len(audio) // SAMPLE_RATE * 10)
+        result = m.model.generate(encoded, [prompt], beam_size=1, max_length=limit,
+                                  return_scores=True, suppress_tokens=self._suppress)[0]
+        tokens = result.sequences_ids[0]
+        text = tok.decode(tokens).strip()
+        sure = (len(prompt) + len(tokens) < limit - 1
+                and result.scores[0] > -1.0
+                and get_compression_ratio(text) < 2.4)
+        return text, sure
+
+    def _transcribe_full(self, audio: np.ndarray) -> str:
         segments, _ = self.model.transcribe(
             audio,
             language=self.cfg["language"] or None,
@@ -349,10 +426,21 @@ def clean_text(text: str, cfg: dict) -> str:
 # A voice session: mic + model + typing. Can be loaded and unloaded.
 # ----------------------------------------------------------------------------
 
+TAP_SECONDS = 0.35       # a press shorter than this is a tap
+MAX_TALK_SECONDS = 40.0  # a forgotten "tap to talk" stops by itself
+PENDING_SECONDS = 20.0   # how long a tap sends the message you're looking at (Bar.lua uses the same)
+
+
 class VoiceSession:
     """Holds the speech model and mic while WoW is running.
 
     on_status(state) is called with "listening", "thinking" or "ready".
+
+    talk_mode (chosen in the game's settings):
+        "both"  tap to start and tap to finish, or hold while you talk
+        "tap"   tap to start, tap to finish
+        "hold"  hold while you talk
+    send_mode: "check" shows the message and a tap sends it; "send" sends it right away.
     """
 
     def __init__(self, cfg: dict, on_status: Callable[[str], None] | None = None):
@@ -361,7 +449,15 @@ class VoiceSession:
         self.transcriber: Transcriber | None = None
         self.recorder: Recorder | None = None
         self.jobs: queue.Queue = queue.Queue()
+        self.talk_mode = "both"
+        self.send_mode = "check"
+        self.in_game_box = True   # the add-on shows the words (otherwise they go to any open text box)
         self.listening = False
+        self.pressed_at: float | None = None  # button down since, if this press started the talking
+        self.started_at = 0.0
+        self.pending_until = 0.0  # a message is on screen, waiting for a tap to send it
+        self.talk_id = 0
+        self.last_tick = 0.0
         threading.Thread(target=self._worker, daemon=True).start()
 
     @property
@@ -392,10 +488,19 @@ class VoiceSession:
             except (OSError, ValueError) as e:
                 log(f"Could not signal the add-on: {e}")
 
+    # ---- the talk button ------------------------------------------------------
+
     def press(self, pad=None) -> None:
-        if not self.ready or self.listening:
+        if self.listening:  # second tap
+            self.finish(pad)
+            return
+        if not self.ready:
+            return
+        if self.cfg["only_when_game_focused"] and not game_in_front(self.cfg):
             return
         self.listening = True
+        self.talk_id += 1
+        self.started_at = self.pressed_at = time.monotonic()
         self.recorder.start()
         self._signal("signal_start_key")
         beep(self.cfg, 880)
@@ -404,61 +509,125 @@ class VoiceSession:
         log(f"Listening... (in front: {wininput.foreground_process_name() or 'unknown'})")
 
     def release(self, pad=None) -> None:
+        if not self.listening or self.pressed_at is None:
+            return
+        now = time.monotonic()
+        tap = now - self.pressed_at < TAP_SECONDS
+        self.pressed_at = None
+        if tap and now < self.pending_until:
+            self.cancel()
+            self._signal("signal_send_key")
+            log("Tap: sent.")
+        elif self.talk_mode == "tap" or (tap and self.talk_mode == "both"):
+            pass  # keep listening until the next tap
+        else:
+            self.finish(pad)
+
+    def finish(self, pad=None) -> None:
+        """Done talking: recognize it."""
         if not self.listening:
             return
         self.listening = False
+        self.pressed_at = None
+        self.pending_until = 0.0
         audio = self.recorder.stop() if self.recorder else np.zeros(0, dtype=np.float32)
         self._signal("signal_stop_key")
         beep(self.cfg, 600)
         rumble(self.cfg, pad, 0.15, 50)
         self.on_status("thinking")
-        self.jobs.put(audio)
+        self.jobs.put((self.talk_id, audio, True, time.monotonic()))
+
+    def cancel(self) -> None:
+        """Stop listening and forget what was said."""
+        if not self.listening:
+            return
+        self.listening = False
+        self.pressed_at = None
+        self.pending_until = 0.0
+        if self.recorder:
+            self.recorder.stop()
+        self.on_status("ready")
+
+    def tick(self) -> None:
+        """Call often: hands over finished phrases while you're still talking."""
+        now = time.monotonic()
+        if not self.listening or not self.recorder or now - self.last_tick < 0.15:
+            return
+        self.last_tick = now
+        if now - self.started_at > MAX_TALK_SECONDS:
+            log("Stopped listening after a long time.")
+            self.finish()
+            return
+        part = self.recorder.take_part()
+        if part is not None:
+            self.jobs.put((self.talk_id, part, False, 0.0))
+
+    # ---- recognizing and typing (its own thread) --------------------------------
 
     def _worker(self) -> None:
+        said: dict[int, list[str]] = {}
         while True:
-            audio = self.jobs.get()
+            talk, audio, last, ended = self.jobs.get()
+            for old in [t for t in said if t < talk]:
+                del said[old]  # canceled
+            words = said.setdefault(talk, [])
             try:
-                self._handle(audio)
-            finally:
-                self.on_status("ready")
+                text = self._recognize(audio)
+                if text:
+                    words.append(text)
+                if last:
+                    self._deliver(" ".join(words), ended)
+            except Exception as e:
+                log(f"Speech recognition failed: {e}")
+                if last:
+                    beep(self.cfg, 300, 150)
+                    self._signal("signal_done_key")
+            if last:
+                said.pop(talk, None)
+                if not self.listening:
+                    self.on_status("ready")
 
-    def _handle(self, audio: np.ndarray) -> None:
-        cfg = self.cfg
+    def _recognize(self, audio: np.ndarray) -> str:
         transcriber = self.transcriber
-        if transcriber is None:
-            return
-        seconds = len(audio) / SAMPLE_RATE
-        if seconds < 0.3 or float(np.sqrt(np.mean(audio ** 2))) < 0.003:
-            log("Too short or too quiet, ignored.")
-            return
-        started = time.time()
-        try:
-            text = clean_text(transcriber.transcribe(audio), cfg)
-        except Exception as e:
-            log(f"Speech recognition failed: {e}")
-            beep(cfg, 300, 150)
-            return
-        took = time.time() - started
+        if transcriber is None or len(audio) < 0.3 * SAMPLE_RATE:
+            return ""
+        if float(np.sqrt(np.mean(audio ** 2))) < 0.0015:
+            return ""
+        return transcriber.transcribe(audio)
+
+    def _deliver(self, said: str, ended: float) -> None:
+        cfg = self.cfg
+        text = clean_text(said, cfg)
         if not text:
-            log(f"Heard nothing ({seconds:.1f}s of audio).")
+            log("Heard nothing.")
             beep(cfg, 300, 120)
+            self._signal("signal_done_key")
             return
-        log(f'Heard: "{text}"  ({took:.1f}s)')
+        log(f'Heard: "{text}"  ({time.monotonic() - ended:.1f}s after you finished)')
         if cfg["only_when_game_focused"] and not game_in_front(cfg):
             log(f"WoW is not the active window ({wininput.foreground_process_name() or 'unknown'} is), "
                 "so nothing was typed.")
             beep(cfg, 300, 120)
             return
         try:
-            if cfg["add_trailing_space"] and not cfg["auto_send"]:
-                text += " "
-            wininput.type_text(text)
-            if cfg["auto_send"]:
+            # The add-on opens its text box for just this moment, so typing never
+            # gets in the way of playing.
+            self._signal("signal_text_key")
+            time.sleep(0.06)
+            wininput.type_text(text + (" " if cfg["add_trailing_space"] else ""))
+            time.sleep(0.03)
+            self._signal("signal_done_key")
+            if not self.in_game_box:
+                pass
+            elif self.send_mode == "send":
                 time.sleep(0.05)
-                wininput.press_enter()
+                self._signal("signal_send_key")
+            else:
+                self.pending_until = time.monotonic() + PENDING_SECONDS
             log("Typed into WoW.")
         except OSError as e:
             log(str(e))
+            self._signal("signal_done_key")
 
 
 def rumble(cfg: dict, pad, strength: float, ms: int) -> None:
@@ -572,6 +741,7 @@ def main() -> None:
             for kind, button, pad in pads.poll():
                 if button == ptt:
                     session.press(pad) if kind == "down" else session.release(pad)
+            session.tick()
             time.sleep(0.008)
     except KeyboardInterrupt:
         log("Bye.")

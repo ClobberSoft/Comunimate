@@ -141,6 +141,22 @@ function Chat:Parse(text, chatType, target)
 	return nil, "Only chat commands like /p /ra /g /s /1 /w work from the controller keyboard."
 end
 
+-- Where a message would go, as a colored name ("Party", "Whisper: Thrall").
+function Chat:Destination(text, index)
+	local msg, kind, target = self:Parse(text, self:ChannelAt(index))
+	if not msg then return "nobody" end
+	local color, name = TYPE_COLORS[kind] or "ffc0c0", TYPE_NAMES[kind]
+	if kind == "WHISPER" then
+		name = tostring(target)
+	elseif kind == "CHANNEL" then
+		name = "channel " .. tostring(target)
+		for _, ch in ipairs(CHANNELS) do
+			if ch.channel and self:ChannelNumber(ch.channel, ch.default) == target then name = ch.label end
+		end
+	end
+	return "|cff" .. color .. (name or kind:lower():gsub("_", " ")) .. "|r"
+end
+
 local MACRO_PREFIX = {
 	SAY = "/s ", YELL = "/y ", PARTY = "/p ", RAID = "/ra ", RAID_WARNING = "/rw ",
 	INSTANCE_CHAT = "/i ", GUILD = "/g ", OFFICER = "/o ", EMOTE = "/e ",

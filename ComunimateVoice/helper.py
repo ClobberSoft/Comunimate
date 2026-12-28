@@ -30,7 +30,7 @@ import pystray
 from PIL import Image
 
 APP_NAME = "Comunimate"
-VERSION = "0.12.4"
+VERSION = "0.13.0"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 WIKI_URL = "https://github.com/ClobberSoft/Comunimate/wiki"
 KOFI_URL = "https://ko-fi.com/clobbersoft"
@@ -146,8 +146,6 @@ class Helper:
         return pystray.Menu(
             item(lambda _: self.detail, None, enabled=False),
             pystray.Menu.SEPARATOR,
-            item("Send right after speaking", self.toggle_auto_send,
-                 checked=lambda _: bool(self.cfg["auto_send"])),
             item("Start with Windows", self.toggle_startup, checked=lambda _: startup_enabled()),
             pystray.Menu.SEPARATOR,
             item("Reinstall WoW add-on", lambda: threading.Thread(
@@ -160,10 +158,6 @@ class Helper:
             pystray.Menu.SEPARATOR,
             item(f"Quit {APP_NAME}", self.on_quit),
         )
-
-    def toggle_auto_send(self) -> None:
-        self.cfg["auto_send"] = not self.cfg["auto_send"]
-        cv.save_config(self.cfg)
 
     def toggle_startup(self) -> None:
         set_startup(not startup_enabled())
@@ -180,7 +174,7 @@ class Helper:
         elif status == "thinking":
             self.set_state("thinking", "Writing it down...")
         elif self.game_running and self.session.ready:
-            self.set_state("ready", "Ready: hold the mic button in WoW")
+            self.set_state("ready", "Ready: press the mic button in WoW")
 
     def wake(self) -> None:
         """WoW started: load the model and open the mic."""
@@ -197,10 +191,10 @@ class Helper:
         if not self.game_running:  # WoW closed while loading
             self.session.unload()
             return
-        self.set_state("ready", "Ready: hold the mic button in WoW")
+        self.set_state("ready", "Ready: press the mic button in WoW")
         if not self.announced_ready:
             self.announced_ready = True
-            self.notify("Voice is ready. In WoW, hold the mic button and talk.")
+            self.notify("Voice is ready. In WoW, tap the mic button (or hold it) and talk.")
 
     def sleep(self) -> None:
         """WoW closed: free the mic and memory."""
@@ -288,6 +282,13 @@ class Helper:
         if vk != self.talk_vk:
             self.talk_vk = vk
             cv.log(f"Talk key from game settings: {m.group(1) if m else 'none'}")
+        # How the button works. Missing (older saves): the add-on's defaults.
+        m = re.search(r'\["talkMode"\]\s*=\s*"(both|tap|hold)"', text)
+        self.session.talk_mode = m.group(1) if m else "both"
+        m = re.search(r'\["voiceSend"\]\s*=\s*"(check|send)"', text)
+        self.session.send_mode = m.group(1) if m else "check"
+        self.session.in_game_box = not re.search(r'\["voiceOpensKeyboard"\]\s*=\s*false', text)
+        cv.log(f"Talking: {self.session.talk_mode}, then {self.session.send_mode}")
 
     def poll_talk_key(self) -> None:
         """Keyboard / mouse push-to-talk, only while WoW is in front."""
@@ -312,6 +313,10 @@ class Helper:
 
     def run(self) -> None:
         cv.log(f"{APP_NAME} {VERSION} started.")
+        try:  # the game always comes first when the processor is busy
+            psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+        except psutil.Error:
+            pass
         threading.Thread(target=self.icon.run, daemon=True).start()
         threading.Thread(target=self.startup_tasks, daemon=True).start()
 
@@ -332,7 +337,7 @@ class Helper:
                 elif not exes and self.game_running:
                     cv.log("WoW closed.")
                     self.game_running = False
-                    self.session.release()
+                    self.session.cancel()
                     self.sleep()
 
                 if self.game_running:
@@ -347,6 +352,7 @@ class Helper:
                         else:
                             self.session.release(pad)
                 self.poll_talk_key()
+                self.session.tick()
             time.sleep(0.008 if self.game_running else 0.25)
 
         self.session.unload()

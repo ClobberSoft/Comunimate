@@ -250,34 +250,6 @@ function KB:Build()
 	leg2:SetPoint("BOTTOM", f, "BOTTOM", 0, PAD)
 	self.legend = { leg1, leg2 }
 
-	-- Voice-only box ("compact"): mascot, title, the text, and a short hint.
-	local mascot = f:CreateTexture(nil, "ARTWORK")
-	mascot:SetSize(40, 40)
-	mascot:SetPoint("TOPLEFT", f, "TOPLEFT", PAD - 2, -PAD + 4)
-	self.compactMascot = mascot
-	local ctitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	ctitle:SetPoint("LEFT", mascot, "RIGHT", 10, 0)
-	ctitle:SetPoint("RIGHT", channel, "LEFT", -10, 0)
-	ctitle:SetJustifyH("LEFT")
-	ctitle:SetWordWrap(false)
-	self.compactTitle = ctitle
-	local chint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	chint:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, PAD + 4)
-	chint:SetJustifyH("LEFT")
-	self.compactHint = chint
-
-	-- Commit or throw away what you said (the controller buttons do the same).
-	local csend = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	csend:SetSize(150, 26)
-	csend:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, PAD - 2)
-	csend:SetScript("OnClick", function() KB:SendMessage() end)
-	local ccancel = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	ccancel:SetSize(120, 26)
-	ccancel:SetPoint("RIGHT", csend, "LEFT", -8, 0)
-	ccancel:SetScript("OnClick", function() KB:Close() end)
-	self.compactSend, self.compactCancel = csend, ccancel
-	self.compactParts = { mascot, ctitle, chint, csend, ccancel }
-
 	-- Controller input. While the keyboard is open it takes the sticks and
 	-- buttons, so L2/R2 type letters instead of switching action bars.
 	pcall(f.EnableGamePadButton, f, true)
@@ -303,37 +275,9 @@ function KB:Build()
 	self.sendButton = send
 	self.sendOwner = CreateFrame("Frame")
 
-	-- Everything the voice-only box hides.
-	self.fullParts = { self.halves.left, self.halves.right, mid, leg1, leg2 }
-	for _, s in ipairs(self.sugSlots) do self.fullParts[#self.fullParts + 1] = s end
-	self:SetCompact(false)
-
 	self:ApplyLayout()
 	self:BuildComboWatcher()
 	self:SetupVoiceKeys()
-end
-
-local COMPACT_H = PAD + 44 + INPUT_H + 14 + 30 + PAD
-
--- Switch between the full keyboard and the small voice-only box.
-function KB:SetCompact(on)
-	self.compact = on and true or false
-	local f = self.frame
-	for _, p in ipairs(self.fullParts) do p:SetShown(not self.compact) end
-	for _, p in ipairs(self.compactParts) do p:SetShown(self.compact) end
-	self.input:ClearAllPoints()
-	if self.compact then
-		f:SetSize(W, COMPACT_H)
-		self.input:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(PAD + 44))
-		self.input:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
-	else
-		f:SetSize(W, H)
-		self.input:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -PAD)
-		self.input:SetPoint("RIGHT", self.channelText, "LEFT", -10, 0)
-	end
-	self:UpdateLayoutMode()
-	self:RefreshStatus()
-	self:RefreshLegend()
 end
 
 function KB:ApplyLayout()
@@ -358,19 +302,19 @@ function KB:IsShown()
 	return self.frame and self.frame:IsShown() or false
 end
 
--- compact: show the small voice-only box instead of the full keyboard.
-function KB:Show(compact)
+function KB:Show()
 	if not self.frame then self:Build() end
-	self:SetCompact(compact)
 	self.state.layer = "letters"
 	self.state.shift = false
 	-- While open, the keyboard gets the button releases, so forget what the
 	-- combo watcher thought was held.
 	if self.watcher then wipe(self.watcher.held) end
-	self.held = {}
 	self:CenterCursors()
+	local spoken = ns.Voice:TakeText()  -- something you just said: edit it here
 	self.frame:Show()
 	self.input:SetFocus()
+	if spoken then self.input:SetText(spoken) end
+	ns.Voice:Refresh()  -- the voice bar makes way
 	self:OnTextChanged()
 	self:RefreshAll()
 end
@@ -395,10 +339,10 @@ function KB:OnHidden()
 	self.input:ClearFocus()
 	self.repeatAction = nil
 	self.repeatButton = nil
-	self.voiceState, self.voiceTimer, self.awaitApp = nil, nil, nil
 	self.status = nil
 	self.trace, self.lastSwipe = nil, nil
 	if self.swipePanel then self:ClearTrail() end
+	ns.Voice:Refresh()
 end
 
 ----------------------------------------------------------------------
@@ -517,7 +461,7 @@ function KB:OnUpdate(elapsed)
 	local lx, ly, rx, ry, source = self:ReadSticks()
 	local sel = self.state.sel
 	local lr, lc, rr, rc
-	if ns.db.cursorMode == "swipe" and not self.compact then
+	if ns.db.cursorMode == "swipe" then
 		-- Swipe style: one ring over the whole keyboard (see the swipe section).
 		self:UpdateSwipe(lx, ly, rx, ry, elapsed)
 		lr, lc, rr, rc = sel.left[1], sel.left[2], sel.right[1], sel.right[2]
@@ -546,18 +490,7 @@ function KB:OnUpdate(elapsed)
 		self.debugText:SetFormattedText("%s  L %.2f %.2f  R %.2f %.2f", source, lx, ly, rx, ry)
 	end
 
-	-- Voice / status timeouts.
-	if self.voiceTimer then
-		self.voiceTimer = self.voiceTimer - elapsed
-		if self.voiceTimer <= 0 then self:SetVoiceState(nil) end
-	end
-	if self.awaitApp then
-		self.awaitApp = self.awaitApp - elapsed
-		if self.awaitApp <= 0 then
-			self.awaitApp = nil
-			self:SetVoiceState("noapp")
-		end
-	end
+	-- Status timeout.
 	if self.statusTimer then
 		self.statusTimer = self.statusTimer - elapsed
 		if self.statusTimer <= 0 then
@@ -620,13 +553,6 @@ end
 function KB:OnTextChanged()
 	if not self.input then return end
 	local before = splitAtCursor(self.input)
-	local text = self.input:GetText() or ""
-	if text ~= self.lastText then
-		self.lastText = text
-		-- Voice text arrived.
-		if self.voiceState == "thinking" then self:SetVoiceState(nil) end
-	end
-
 	-- Right after a swiped word, the bar keeps that swipe's other guesses.
 	local ls = self.lastSwipe
 	if ls then
@@ -644,7 +570,6 @@ function KB:OnTextChanged()
 	self.state.suggestions = ns.Suggest:Query(partial, prev, SUGGESTIONS)
 	self.state.sugIndex = 1
 	if self:IsShown() then self:RefreshSuggestions() end
-	if self.compact then self:RefreshStatus() end
 end
 
 function KB:AcceptSuggestion()
@@ -796,63 +721,14 @@ KB.actions = {
 }
 
 local REPEATING = { BACKSPACE = true }
-local COMPACT_IGNORED = {
-	TYPE_LEFT = true, TYPE_RIGHT = true, SHIFT = true, CAPSLOCK = true, SYMBOLS = true,
-	PREV_SUGGESTION = true, NEXT_SUGGESTION = true,
-}
-
 ----------------------------------------------------------------------
--- Voice (PS5 mic button). The Comunimate helper app listens and types into
--- our text box; the add-on opens the keyboard and shows what's happening.
---   hold the mic  = talk
---   tap the mic   = open / close the keyboard
+-- Keys: the voice signals (Voice.lua), the talk button and the chat combo
 ----------------------------------------------------------------------
-
-local THINKING_TIMEOUT = 8
-local NOAPP_TIMEOUT = 6
-local APP_WAIT = 0.75  -- how long to wait for the helper's signal after the mic press
-local TAP_TIME = 0.35  -- shorter than this counts as a tap
-
-function KB:SetVoiceState(state)
-	self.voiceState = state
-	if state == "thinking" then
-		self.voiceTimer = THINKING_TIMEOUT
-	elseif state == "noapp" then
-		self.voiceTimer = NOAPP_TIMEOUT
-	else
-		self.voiceTimer = nil
-	end
-	self:RefreshStatus()
-	if ns.Badge then ns.Badge:SetState(state) end
-end
-
--- source: "pad" = WoW saw the mic button (only while the keyboard is open),
---         "app" = signal key from the helper.
-function KB:OnVoiceButton(down, source)
-	if source == "app" then self.awaitApp = nil end
-	if down then
-		if self.voiceState == "listening" then return end  -- both sources report the same press
-		self.wasOpen = self:IsShown()
-		self.pressedAt = GetTime()
-		if not self.wasOpen then self:Show(not ns.db.voiceShowsKeyboard) end
-		-- If only the game saw the press, check the helper answers too.
-		if source == "pad" then self.awaitApp = APP_WAIT end
-		self:SetVoiceState("listening")
-	elseif self.voiceState == "listening" then
-		if GetTime() - (self.pressedAt or 0) < TAP_TIME then
-			self.awaitApp = nil
-			self:SetVoiceState(nil)
-			if self.wasOpen then self:Close() end
-		else
-			self:SetVoiceState("thinking")
-		end
-	end
-end
 
 -- WoW doesn't pass the PS5 mic button to add-ons while the keyboard is closed,
--- so the helper presses a hidden key combo when you press and release it
--- (CTRL-SHIFT-F10 / F11). These are temporary bindings, never saved. While the
--- keyboard is open its text box gets the keys instead (see OnKeyDown below).
+-- so the helper presses hidden key combos instead (see Voice.lua). These are
+-- temporary bindings, never saved. While the keyboard is open its text box gets
+-- the keys instead (see OnKeyDown below).
 function KB:SetupVoiceKeys()
 	local owner = self.voiceKeyOwner
 	if not owner then
@@ -869,7 +745,7 @@ function KB:SetupVoiceKeys()
 		owner:RegisterEvent("UPDATE_BINDINGS")
 		self.voiceKeyOwner = owner
 		-- Signal keys arriving while our text box has focus.
-		self.input:HookScript("OnKeyDown", function(_, key) KB:OnInputKey(key) end)
+		self.input:HookScript("OnKeyDown", function(_, key) ns.Voice:OnInputKey(key) end)
 	end
 	if InCombatLockdown() then
 		owner:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -880,8 +756,7 @@ function KB:SetupVoiceKeys()
 	C_Timer.After(0.5, function() KB.settingUpKeys = false end)
 	ClearOverrideBindings(owner)
 	if ns.db.voiceOpensKeyboard then
-		SetOverrideBinding(owner, true, ns.db.voiceStartKey, "COMUNIMATE_VOICE_START")
-		SetOverrideBinding(owner, true, ns.db.voiceStopKey, "COMUNIMATE_VOICE_STOP")
+		ns.Voice:BindKeys(owner)
 	end
 	-- Claim the talk button so the game's own use of it (bags, in Forever's
 	-- default controls) never fires when you press it to talk.
@@ -950,37 +825,10 @@ function KB:UpdateComboWatcher()
 	w:EnableGamePadButton((passes and ns.db.takeOverChatCombo) and true or false)
 end
 
-local function isDown(fn) return fn() and true or false end
-local function matchesKey(spec, key)
-	local mods, k = (spec or ""):match("^(.-)%-?([^%-]+)$")
-	if not k or k ~= key then return false end
-	return (mods:find("CTRL") ~= nil) == isDown(IsControlKeyDown)
-		and (mods:find("SHIFT") ~= nil) == isDown(IsShiftKeyDown)
-		and (mods:find("ALT") ~= nil) == isDown(IsAltKeyDown)
-end
-
-function KB:OnInputKey(key)
-	if matchesKey(ns.db.voiceStartKey, key) then
-		if ns.db.debug then ns:Print("voice start key received") end
-		self:OnVoiceButton(true, "app")
-	elseif matchesKey(ns.db.voiceStopKey, key) then
-		if ns.db.debug then ns:Print("voice stop key received") end
-		self:OnVoiceButton(false, "app")
-	end
-end
-
 function KB:OnButton(button, down)
-	-- Remember held shoulders so L1 + R1 + D-Down can switch the small box to the keyboard.
-	self.held = self.held or {}
-	self.held[button] = down and GetTime() or nil
-	if down and button == "PADDDOWN" and self.compact and ns.ShouldersHeld(self.held) then
-		self:SetCompact(false)
-		self:RefreshAll()
-		return
-	end
 	if ns.GetAction(button) == "VOICE" then
 		if ns.db.debug and down then ns:Print("button " .. button .. " -> VOICE") end
-		self:OnVoiceButton(down, "pad")
+		if down then ns.Voice:OnTalkButton() end
 		return
 	end
 	if not down then
@@ -993,17 +841,8 @@ function KB:OnButton(button, down)
 	if ns.db.debug then ns:Print("button " .. button .. " -> " .. tostring(ns.GetAction(button))) end
 	local action = ns.GetAction(button)
 	if self.pendingSend then return end  -- a send is in flight; ignore other presses for a moment
-	if self.compact then
-		-- Voice-only box: "use word" opens the full keyboard; typing keys do nothing.
-		if action == "ACCEPT" then
-			self:SetCompact(false)
-			self:RefreshAll()
-			return
-		end
-		if COMPACT_IGNORED[action] then return end
-	end
 	-- Swipe style: hold L2 or R2 to trace a word (a quick press types one key).
-	if ns.db.cursorMode == "swipe" and not self.compact and (action == "TYPE_LEFT" or action == "TYPE_RIGHT") then
+	if ns.db.cursorMode == "swipe" and (action == "TYPE_LEFT" or action == "TYPE_RIGHT") then
 		if not self.trace then self:StartTrace(button) end
 		return
 	end
@@ -1081,11 +920,11 @@ function KB:RefreshStatus()
 	if not self.frame then return end
 	local text = ""
 	local mic = "|T" .. ns.IconPath("mic") .. ":16:16|t "
-	if self.voiceState == "listening" then
+	if ns.Voice.state == "listening" then
 		text = "|T" .. ns.IconPath("mic_live") .. ":16:16|t |cffff5555Listening...|r"
-	elseif self.voiceState == "thinking" then
+	elseif ns.Voice.state == "thinking" then
 		text = mic .. "|cffaaaaaaWriting it down...|r"
-	elseif self.voiceState == "noapp" then
+	elseif ns.Voice.state == "noapp" then
 		text = mic .. "|cffff9900Voice helper isn't running. Start Comunimate from the Start menu.|r"
 	elseif self.status then
 		text = self.status
@@ -1096,25 +935,6 @@ function KB:RefreshStatus()
 		self.swipeStatus:SetText(text ~= "" and text or (self.modeString or ""))
 	end
 
-	-- Voice-only box title.
-	if self.compact then
-		local title
-		if self.status and not self.voiceState then
-			title = self.status
-		elseif self.voiceState == "listening" then
-			title = "|cffff6050Listening to your wisdom...|r"
-		elseif self.voiceState == "thinking" then
-			title = "Writing down your wisdom..."
-		elseif self.voiceState == "noapp" then
-			title = "|cffff9900The voice helper isn't running.|r"
-		elseif (self.input:GetText() or ""):find("%S") then
-			title = "Your wisdom is ready. Send it to chat?"
-		else
-			title = "Hold the mic button and share your wisdom."
-		end
-		self.compactTitle:SetText(title)
-		self.compactMascot:SetTexture(ns.Mascot:Path(self.voiceState == "listening"))
-	end
 end
 
 function KB:RefreshChannel()
@@ -1160,11 +980,6 @@ function KB:RefreshLegend()
 		end
 		self.legend[line]:SetText(table.concat(parts, "    "))
 	end
-	local icon = function(action) return ns.ActionButtonIcon(action, LEGEND_ICON) end
-	self.compactHint:SetText(icon("VOICE") .. " Hold to add more    " .. icon("BACKSPACE") .. " Delete    "
-		.. icon("ACCEPT") .. " Keyboard")
-	self.compactSend:SetText(icon("SEND") .. " Send to chat")
-	self.compactCancel:SetText(icon("CLOSE") .. " Cancel")
 end
 
 function KB:RefreshAll()
@@ -1344,11 +1159,10 @@ end
 function KB:UpdateLayoutMode()
 	if not self.swipePanel then return end
 	local swipe = ns.db.cursorMode == "swipe"
-	local full = not self.compact
-	self.halves.left:SetShown(full and not swipe)
-	self.halves.right:SetShown(full and not swipe)
-	self.mid:SetShown(full and not swipe)
-	self.swipePanel:SetShown(full and swipe)
+	self.halves.left:SetShown(not swipe)
+	self.halves.right:SetShown(not swipe)
+	self.mid:SetShown(not swipe)
+	self.swipePanel:SetShown(swipe)
 	if not swipe then self.trace = nil end
 end
 

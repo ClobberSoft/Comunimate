@@ -4,13 +4,29 @@ Talk instead of typing. Needs the Comunimate helper (installed by the [installer
 
 ## Talking
 
-1. **Hold the talk button** (the PS5 mic button by default).
-   A small box appears: **"Listening to your wisdom..."**. Your mascot starts shouting.
-2. **Talk**, then **let go**.
-   "Writing down your wisdom..." then your words appear in the box.
-3. **Send to chat** (Options) or **Cancel** (Circle). Hold the talk button again to add more. Triangle opens the full keyboard to edit.
+1. **Tap the talk button** (the PS5 mic button by default). A small bar appears with a mic that pulses while it listens.
+2. **Talk.** Keep running, fighting and using menus: the bar never touches the controller.
+3. **Tap again** when you're done. Your words appear in the bar.
+4. **Tap once more to send.** The bar shows where it's going (Party, Raid...).
+
+You can also **hold** the button while you talk and let go when you're done.
+
+While your words are on the bar you can also:
+
+- **Hold** the talk button to add more.
+- Press **L1 + R1 + D-Down** to edit them on the full keyboard (out of combat).
+- **Right-click** the bar to throw them away, or just wait: they go away after 20 seconds.
 
 If the full keyboard is already open, your words go straight into it.
+
+**During boss fights and Mythic+** WoW doesn't let any add-on send chat. Your words stay on the bar so you can send them afterwards.
+
+## Tap, hold, check, send
+
+Settings → Voice. Type **`/reload`** after changing these.
+
+- **Talk button works by:** **Tap or hold** (default), **Tap** (a long press doesn't stop it), or **Hold** (walkie-talkie style).
+- **When you're done talking:** **Check first** (default: see your words, tap to send) or **Send right away**.
 
 ## Picking the channel by voice
 
@@ -42,14 +58,16 @@ Settings → Voice:
 
 After changing either, type **`/reload`** once. WoW only saves settings on reload or logout, and that's when the helper reads them.
 
-## Small box or full keyboard?
+## Bar or full keyboard?
 
-Settings → Voice → **When you talk, show:** **Small box** (default) or **Keyboard**.
+Settings → Voice → **While you talk, show:** **Small bar** (default) or **Keyboard**. The keyboard uses the sticks and buttons, so in combat you always get the bar.
+
+Size and place the bar in Settings → **Voice bar**.
 
 ## Privacy
 
 - Speech recognition runs **on your PC** (the Whisper "small.en" model). Nothing you say is sent anywhere.
-- The helper only keeps audio **while you hold the talk button**, and only types into WoW **while WoW is the window in front**.
+- The helper only keeps audio **while it's listening** (40 seconds at most), and only types into WoW **while WoW is the window in front**.
 - Windows shows the microphone in use while WoW is running, because the mic stays open so your first word isn't cut off.
 
 ## The tray icon
@@ -60,7 +78,7 @@ The orc next to your clock is the helper:
 - **Yelling orc on red:** listening.
 - Hover for details (waiting for WoW, getting ready...).
 
-Right-click for: **Send right after speaking**, **Start with Windows**, **Reinstall WoW add-on**, **Open settings file**, **Open log**, **Quit**.
+Right-click for: **Start with Windows**, **Reinstall WoW add-on**, **Open settings file**, **Open log**, **Quit**.
 
 ## Helper settings file
 
@@ -71,7 +89,7 @@ Right-click the orc → **Open settings file** (`config.json`). Useful entries:
 | `microphone` | `null` = Windows default, or a microphone's name or number |
 | `model` | `base.en` (faster), `small.en` (default), `medium.en` (most accurate, slower) |
 | `device` / `compute_type` | `cuda` / `float16` to use an NVIDIA graphics card |
-| `auto_send` | `true` sends right after you speak |
+| `cpu_threads` | Processor threads for recognition (default 4) |
 | `vocabulary` | Words that help recognition (names, places) |
 | `replacements` | Spoken phrase → typed text, e.g. `"out of mana": "OOM"` |
 | `beep` / `rumble` | Sound / controller vibration when listening starts and stops |

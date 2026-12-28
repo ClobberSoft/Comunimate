@@ -25,7 +25,7 @@ Comunimate is two things that work together:
 
 1. Run `Comunimate-Setup.exe` from the [Releases page](https://github.com/ClobberSoft/Comunimate/releases).
 2. Start WoW: Forever.
-3. **L1 + R1 + D-Down** opens the keyboard. **Hold the mic button** to talk. **Click your mascot** for settings.
+3. **L1 + R1 + D-Down** opens the keyboard. **Tap the mic button** to talk, tap again when you're done. **Click your mascot** for settings.
 
 ---
 

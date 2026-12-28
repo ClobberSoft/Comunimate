@@ -43,7 +43,7 @@ Press **L1 + R1 + D-Down** and a split keyboard pops up. Left stick steers a rin
 Hold L2, draw a squiggle through the letters, let go. It guesses the word **while you're still drawing**, adds the spaces, capitals and apostrophes for you, and leaves a **glowing trail** in your choice of eight colors or your class color. Yes, Paladins get pink. No, we will not be taking questions.
 
 ### 🎤 Talk instead of type *(needs the helper, see the big warning above)*
-Hold the mic button, talk, let go. A little box says **"Listening to your wisdom..."**, then your words show up ready to send.
+Tap the mic button, talk, tap again. A golden mic pulses while it listens, your words pop up in a small bar, and one more tap sends them. **You can run, fight and panic the whole time.** It never touches your controls.
 
 Pick the channel just by saying it:
 - *"Say in party chat, I'm out of mana"* → `/p I'm OOM`

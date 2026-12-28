@@ -51,6 +51,10 @@ ComunimateVoice\.venv\Scripts\python.exe ComunimateVoice\helper.py
 | `tools/mascot_art.py import <folder>` | Mascot PNGs → `Comunimate/Media/Mascots/*.tga` |
 | `tools/make_header.py` | Settings banner from `art/header/header_source.*` |
 | `tools/make_words.py` | `Comunimate/Words.lua` from wordfreq |
+| `tools/mic_art.py [picture]` | `art/mic/mic.png` → the voice bar's mic |
+| `tools/test_talk.py` | Tests the talk button (tap, hold, send) without a mic or WoW |
+| `tools/test_voice_bar.py` | Runs the whole add-on in a stand-in for WoW and walks through talking |
+| `tools/test_combo.py` | Tests the L1 + R1 + D-Down detection |
 | `tools/test_swipe.py` | Runs `Swipe.lua` against simulated stick traces and reports accuracy |
 
 ## How the pieces talk

@@ -45,9 +45,14 @@ Remap every keyboard action. Pick an action, press the controller button you wan
 - **Flip up and down.**
 
 ## Voice
-- **When you talk, show:** Small box or Keyboard.
+- **Talk button works by:** Tap or hold, Tap, Hold; `/reload` after changing.
+- **When you're done talking:** Check first (tap to send) or Send right away; `/reload` after changing.
+- **While you talk, show:** Small bar or Keyboard.
 - **Talk button (controller)** and **Talk key (keyboard or mouse)**; `/reload` after changing.
 - **Talking opens Comunimate:** off = your words go into whatever text box is open.
+
+## Voice bar
+- **Bar size**, **Preview**, and **Reset position**. Drag the bar with the mouse to move it.
 
 ## Words
 - **Learn my words:** suggestions and swipe get better from what you send. Stays on your PC.

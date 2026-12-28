@@ -7,8 +7,8 @@ Button names are PlayStation's. Xbox and Steam players see their own icons (Sett
 | Do this | Get this |
 |---|---|
 | **L1 + R1 + D-Down** | The full keyboard |
-| **Hold the talk button** (PS5 mic by default) | The small "Listening to your wisdom" box (see [Voice](Voice)) |
-| **Tap the talk button** | Open / close the keyboard |
+| **Tap the talk button** (PS5 mic by default), or hold it | Start talking; tap again (or let go) when done (see [Voice](Voice)) |
+| **Tap the talk button** while your words are on the bar | Send them |
 | **Click your mascot** | Settings |
 | `/cm` | Keyboard |
 | `/cm options` | Settings |

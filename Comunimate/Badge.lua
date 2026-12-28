@@ -40,7 +40,7 @@ function B:Build()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine("Comunimate")
 		GameTooltip:AddLine("Click for settings", 1, 1, 1)
-		GameTooltip:AddLine("Hold the mic button to talk", 0.8, 0.8, 0.8)
+		GameTooltip:AddLine("Press the mic button to talk", 0.8, 0.8, 0.8)
 		if ns.db.badgeMovable then GameTooltip:AddLine("Drag to move", 0.8, 0.8, 0.8) end
 		GameTooltip:Show()
 	end)

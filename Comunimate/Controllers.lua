@@ -100,7 +100,7 @@ ns.DefaultBindings = {
 	PADDDOWN     = "CHANNEL",
 	PADFORWARD   = "SEND",
 	PADBACK      = "CLEAR",
-	PAD5         = "VOICE",  -- PS5 mic button as WoW reports it: hold to talk (needs ComunimateVoice running)
+	PAD5         = "VOICE",  -- PS5 mic button as WoW reports it: talk (needs the Comunimate app running)
 	PADSOCIAL    = "VOICE",  -- same idea on controllers that report a Share button
 }
 
@@ -110,7 +110,7 @@ ns.ActionLabels = {
 	SHIFT = "Shift", SYMBOLS = "123", SPACE = "Space", BACKSPACE = "Delete",
 	ACCEPT = "Use word", CLOSE = "Close", PREV_SUGGESTION = "Prev word",
 	NEXT_SUGGESTION = "Next word", CAPSLOCK = "Caps", CHANNEL = "Channel",
-	SEND = "Send", CLEAR = "Clear", VOICE = "Hold: talk",
+	SEND = "Send", CLEAR = "Clear", VOICE = "Talk",
 }
 
 local ICON_PATH = "Interface\\AddOns\\Comunimate\\Media\\Icons\\"

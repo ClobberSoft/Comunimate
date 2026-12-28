@@ -15,10 +15,17 @@ ns.defaults = {
 	voiceOpensKeyboard = true,   -- holding the mic button opens chat + keyboard
 	talkButton = "PAD5",         -- controller button to hold to talk (PAD5 = PS5 mic button)
 	talkKey = nil,               -- keyboard key / mouse button to hold to talk (e.g. "F9", "BUTTON4")
-	voiceShowsKeyboard = false,  -- false: talking opens a small "listening" box instead of the keyboard
+	talkMode = "both",           -- "both": tap to start and stop, or hold; "tap"; "hold"
+	voiceSend = "check",         -- "check": see your words, tap to send; "send": send right away
+	voiceShowsKeyboard = false,  -- false: talking shows the small bar instead of the keyboard
+	voiceBarScale = 1.0,
+	voiceBarPosition = nil,
 	takeOverChatCombo = true,    -- the controller's open-chat combo opens our keyboard instead
 	voiceStartKey = "CTRL-SHIFT-F10", -- sent by ComunimateVoice on mic press (must match its config.json)
-	voiceStopKey = "CTRL-SHIFT-F11",  -- sent on mic release
+	voiceStopKey = "CTRL-SHIFT-F11",  -- sent when you finish talking
+	voiceTextKey = "CTRL-SHIFT-F9",   -- sent just before your words are typed
+	voiceDoneKey = "CTRL-SHIFT-F12",  -- sent after them
+	voiceSendKey = "CTRL-SHIFT-F8",   -- sent when you tap to send
 	scale = 1.0,
 	kbAlpha = 0.95,              -- keyboard background opacity
 	showBadge = true,            -- the mascot badge on screen
@@ -71,6 +78,7 @@ function ns:ApplySettings(key)
 	if key == "learn" then ns.Suggest:Init() end
 	ns.Keyboard:ApplyLayout()
 	ns.Keyboard:RefreshAll()
+	ns.Voice:ApplyLayout()
 	ns.Badge:ApplyLayout()
 	if ns.Options.frame and ns.Options.frame:IsShown() then ns.Options:Refresh() end
 end
@@ -96,25 +104,21 @@ function Comunimate_Toggle()
 	if ns.Keyboard then ns.Keyboard:Toggle() end
 end
 
-BINDING_NAME_COMUNIMATE_TALK = "Hold to talk (your talk button)"
+BINDING_NAME_COMUNIMATE_TALK = "Talk (your talk button)"
 
 -- Your talk button while nothing is open: claimed by Comunimate so the game
 -- doesn't also do its own thing with it (in Forever the mic button opens bags).
 function Comunimate_Talk(keystate)
 	if not ns.Keyboard then return end
 	if ns.db and ns.db.debug then ns:Print("talk button " .. tostring(keystate)) end
-	if ns.db.voiceOpensKeyboard then
-		ns.Keyboard:OnVoiceButton(keystate == "down", "pad")
-	end
+	if ns.db.voiceOpensKeyboard and keystate == "down" then ns.Voice:OnTalkButton() end
 end
 
-function Comunimate_VoiceStart()
-	if ns.db and ns.db.debug then ns:Print("voice start key received") end
-	if ns.Keyboard then ns.Keyboard:OnVoiceButton(true, "app") end
-end
+BINDING_NAME_COMUNIMATE_VOICE_TEXT = "Voice: words coming (used by Comunimate Voice)"
+BINDING_NAME_COMUNIMATE_VOICE_DONE = "Voice: words finished (used by Comunimate Voice)"
 
-function Comunimate_VoiceStop()
-	if ns.Keyboard then ns.Keyboard:OnVoiceButton(false, "app") end
+function Comunimate_Voice(signal)
+	if ns.Voice then ns.Voice:Signal(signal) end
 end
 
 local events = CreateFrame("Frame")
@@ -142,10 +146,11 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		ns.learned = ComunimateLearned
 	elseif event == "PLAYER_LOGIN" then
 		ns.Suggest:Init()
+		ns.Voice:Build()
 		ns.Keyboard:Build()
 		ns.Badge:Build()
 		ns.Options:RegisterBlizzard()
-		ns:Print("loaded. Tap the mic button to open the keyboard, hold it to talk. /cm options for settings.")
+		ns:Print("loaded. Press the mic button to talk, " .. ns.ButtonLabel("PADLSHOULDER") .. " + " .. ns.ButtonLabel("PADRSHOULDER") .. " + D-Down for the keyboard. /cm options for settings.")
 	end
 end)
 

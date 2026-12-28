@@ -16,7 +16,6 @@ INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
-VK_RETURN = 0x0D
 MAPVK_VK_TO_VSC = 0
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
@@ -94,14 +93,19 @@ def _vk_key(vk: int, up: bool) -> INPUT:
     return INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(vk, scan, flags, 0, 0)))
 
 
-def type_text(text: str, delay: float = 0.004) -> None:
-    """Type text into whatever has keyboard focus, one character at a time."""
+def type_text(text: str, batch: int = 24, delay: float = 0.005) -> None:
+    """Type text into whatever has keyboard focus, a few characters at a time.
+
+    Each batch goes in as one piece, so your own key presses can't land inside it.
+    """
     data = text.encode("utf-16-le")
+    events = []
     for i in range(0, len(data), 2):
         unit = int.from_bytes(data[i:i + 2], "little")
-        _send([_unicode_key(unit, False), _unicode_key(unit, True)])
-        if delay:
-            time.sleep(delay)
+        events += [_unicode_key(unit, False), _unicode_key(unit, True)]
+    for i in range(0, len(events), batch * 2):
+        _send(events[i:i + batch * 2])
+        time.sleep(delay)
 
 
 user32.GetAsyncKeyState.argtypes = (ctypes.c_int,)
@@ -129,10 +133,6 @@ WOW_KEY_VK = {
     "NUMPADPLUS": 0x6B, "NUMPADMINUS": 0x6D, "NUMPADMULTIPLY": 0x6A, "NUMPADDIVIDE": 0x6F,
     "NUMPADDECIMAL": 0x6E, "PRINTSCREEN": 0x2C, "SCROLLLOCK": 0x91, "PAUSE": 0x13, "NUMLOCK": 0x90,
 }
-
-
-def press_enter() -> None:
-    _send([_vk_key(VK_RETURN, False), _vk_key(VK_RETURN, True)])
 
 
 _MODIFIERS = {"CTRL": 0x11, "SHIFT": 0x10, "ALT": 0x12}
