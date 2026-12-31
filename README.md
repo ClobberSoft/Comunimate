@@ -78,7 +78,7 @@ More in the [wiki](https://github.com/ClobberSoft/Comunimate/wiki/Swipe-Typing).
 
 - WoW doesn't let add-ons send chat during boss fights and Mythic+. Your message is kept, so send it afterwards.
 - The helper only listens while you hold the talk button, and only types into WoW when WoW is the window in front.
-- It asks GitHub at most twice a day if there's a new version, and never installs anything by itself. More in the [wiki](https://github.com/ClobberSoft/Comunimate/wiki/Voice).
+- It asks GitHub at most twice a day if there's a new version, and never installs anything by itself. More in the [wiki](https://github.com/ClobberSoft/Comunimate/wiki/Installation).
 
 ---
 
