@@ -16,8 +16,16 @@ ns.defaults = {
 	talkButton = "PAD5",         -- controller button to hold to talk (PAD5 = PS5 mic button)
 	talkKey = nil,               -- keyboard key / mouse button to hold to talk (e.g. "F9", "BUTTON4")
 	talkMode = "both",           -- "both": tap to start and stop, or hold; "tap"; "hold"
+	punctuation = "guess",       -- "guess": the app picks . ? !; "say": only what you say, and a last period
 	voiceSend = "check",         -- "check": see your words, tap to send; "send": send right away
 	voiceShowsKeyboard = false,  -- false: talking shows the small bar instead of the keyboard
+	cancelButton = nil,          -- controller button that cancels (nil: double-tap the talk button)
+	afterCancel = "stop",        -- "stop", or "listen": start over right away
+	voiceWaves = true,           -- live voice columns, drawn by the app over the tube
+	voiceWaveAt = nil,           -- where the tube is on screen, for the app (saved on /reload)
+	bulbPicture = "mascot",      -- in the voice bar's bulb: mascot | mic
+	dialPad = true,              -- D-pad up / down turn the voice bar's chat dial (never in combat)
+	dialTap = true,              -- vibrate at every notch
 	voiceBarScale = 1.0,
 	voiceBarPosition = nil,
 	takeOverChatCombo = true,    -- the controller's open-chat combo opens our keyboard instead
@@ -25,7 +33,8 @@ ns.defaults = {
 	voiceStopKey = "CTRL-SHIFT-F11",  -- sent when you finish talking
 	voiceTextKey = "CTRL-SHIFT-F9",   -- sent just before your words are typed
 	voiceDoneKey = "CTRL-SHIFT-F12",  -- sent after them
-	voiceSendKey = "CTRL-SHIFT-F8",   -- sent when you tap to send
+	voiceSendKey = "CTRL-SHIFT-ENTER",  -- sent when you tap to send (an open chat box takes it as Enter)
+	voiceCancelKey = "CTRL-SHIFT-F7", -- sent when you cancel
 	scale = 1.0,
 	kbAlpha = 0.95,              -- keyboard background opacity
 	showBadge = true,            -- the mascot badge on screen
@@ -45,7 +54,7 @@ ns.defaults = {
 	colInner = 0.20,             -- stick X needed to move one column from center
 	colOuter = 0.60,             -- stick X needed to reach the outer column
 	rowThreshold = 0.45,         -- stick Y needed to reach the top/bottom row
-	channel = 1,                 -- index into the channel list (1 = current chat box channel)
+	channel = 1,                 -- index into the channel list (1 = Auto), or your own channel's full name
 	closeAfterSend = true,
 	learn = true,                -- learn words you send to improve suggestions
 	debug = false,
@@ -115,6 +124,13 @@ function Comunimate_Talk(keystate)
 end
 
 BINDING_NAME_COMUNIMATE_VOICE_TEXT = "Voice: words coming (used by Comunimate Voice)"
+BINDING_NAME_COMUNIMATE_VOICE_CANCEL = "Voice: cancel (used by Comunimate Voice)"
+BINDING_NAME_COMUNIMATE_VOICE_NOTHING = "Voice: cancel button (used by Comunimate)"
+BINDING_NAME_COMUNIMATE_DIAL_UP = "Voice bar: turn the chat dial up"
+BINDING_NAME_COMUNIMATE_DIAL_DOWN = "Voice bar: turn the chat dial down"
+BINDING_NAME_COMUNIMATE_DIAL_RIGHT = "Voice bar: show friends who are online"
+BINDING_NAME_COMUNIMATE_DIAL_LEFT = "Voice bar: back to the channels"
+BINDING_NAME_COMUNIMATE_DIAL_PICK = "Voice bar: pick this friend"
 BINDING_NAME_COMUNIMATE_VOICE_DONE = "Voice: words finished (used by Comunimate Voice)"
 
 function Comunimate_Voice(signal)
@@ -124,12 +140,15 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_LOGOUT")
 events:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
+		ns.freshInstall = ComunimateDB == nil  -- nothing is "new" to them
 		ComunimateDB = ComunimateDB or {}
 		copyDefaults(ComunimateDB, ns.defaults)
 		ns.db = ComunimateDB
 		-- 0.6: Spring became the default ring style (0.5 saved "free" for everyone).
+		if ns.db.voiceSendKey == "CTRL-SHIFT-F8" then ns.db.voiceSendKey = ns.defaults.voiceSendKey end  -- before 0.14
 		if not ns.db.migrated06 then
 			ns.db.migrated06 = true
 			ns.db.cursorMode = "spring"
@@ -144,6 +163,9 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		ComunimateLearned.words = ComunimateLearned.words or {}
 		ComunimateLearned.bigrams = ComunimateLearned.bigrams or {}
 		ns.learned = ComunimateLearned
+	elseif event == "PLAYER_LOGOUT" then
+		ns.Chat:SaveTells()
+		ns.Voice:SaveWavePlace()  -- also runs on /reload, just before settings are saved
 	elseif event == "PLAYER_LOGIN" then
 		ns.Suggest:Init()
 		ns.Voice:Build()
@@ -195,6 +217,10 @@ SlashCmdList.COMUNIMATE = function(msg)
 		ns.Keyboard:Toggle()
 	elseif cmd == "options" or cmd == "settings" or cmd == "config" or cmd == "o" then
 		ns.Options:Toggle()
+	elseif cmd == "news" then
+		ns.News:Show()
+	elseif cmd == "update" then
+		ns.Options:ShowPage("About")
 	elseif cmd == "controller" or cmd == "pad" then
 		local key = CONTROLLER_ALIASES[(rest or ""):lower()]
 		if key then

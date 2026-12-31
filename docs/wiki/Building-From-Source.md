@@ -52,8 +52,10 @@ ComunimateVoice\.venv\Scripts\python.exe ComunimateVoice\helper.py
 | `tools/make_header.py` | Settings banner from `art/header/header_source.*` |
 | `tools/make_words.py` | `Comunimate/Words.lua` from wordfreq |
 | `tools/mic_art.py [picture]` | `art/mic/mic.png` → the voice bar's mic |
+| `tools/thermo_art.py [preview.png]` | The voice bar's bulb, glow, tube and chat dial |
 | `tools/test_talk.py` | Tests the talk button (tap, hold, send) without a mic or WoW |
 | `tools/test_voice_bar.py` | Runs the whole add-on in a stand-in for WoW and walks through talking |
+| `tools/test_updates.py` | Tests what players are told when the app or add-on is outdated |
 | `tools/test_combo.py` | Tests the L1 + R1 + D-Down detection |
 | `tools/test_swipe.py` | Runs `Swipe.lua` against simulated stick traces and reports accuracy |
 
@@ -66,7 +68,7 @@ ComunimateVoice\.venv\Scripts\python.exe ComunimateVoice\helper.py
 
 ## Releasing
 
-1. Bump `## Version:` in `Comunimate/Comunimate.toc` (and `VERSION` in `ComunimateVoice/helper.py`).
+1. Bump `## Version:` in `Comunimate/Comunimate.toc` (and `VERSION` in `ComunimateVoice/helper.py`), and add what's new at the top of `Comunimate/News.lua`. Players see those bullets in chat after updating.
 2. Build the installer.
 3. Make the add-on zip with `tools/make_addon_zip.py` (`release/Comunimate-addon-<version>.zip`). Don't use Windows' Compress-Archive, because it writes backslash paths that add-on sites can misread.
-4. Create a GitHub release with both files and the changelog entry.
+4. Create a GitHub release with both files and the changelog entry, tagged `v<version>`. Everyone's app finds it there and shows the first five bullets, so start each with a short **bold** point.

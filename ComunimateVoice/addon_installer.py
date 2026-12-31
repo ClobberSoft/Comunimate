@@ -13,6 +13,8 @@ import shutil
 import sys
 from pathlib import Path
 
+import updates
+
 ADDON_NAME = "Comunimate"
 # Game flavour folders the add-on is made for (Forever = "_forever_").
 FLAVORS = ("_forever_",)
@@ -84,7 +86,8 @@ def _remove_stale(source: Path, target: Path) -> None:
 def install(game_exes: list[str] | None = None, force: bool = False) -> list[tuple[Path, str]]:
     """Install or update the add-on in every Forever folder found.
 
-    Returns [(addon folder, "installed" | "updated" | "current" | "failed: ...")].
+    One that's newer than ours (from CurseForge, say) is left alone.
+    Returns [(addon folder, "installed" | "updated" | "current" | "newer" | "failed: ...")].
     """
     source = bundled_addon_dir()
     new_version = addon_version(source)
@@ -92,6 +95,9 @@ def install(game_exes: list[str] | None = None, force: bool = False) -> list[tup
     for flavor in find_flavor_dirs(game_exes):
         target = flavor / "Interface" / "AddOns" / ADDON_NAME
         old_version = addon_version(target)
+        if updates.newer(old_version, new_version):
+            results.append((target, "newer"))
+            continue
         if old_version == new_version and not force:
             results.append((target, "current"))
             continue

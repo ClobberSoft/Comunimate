@@ -37,6 +37,7 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 import numpy as np
 import sounddevice as sd
 
+import punctuation
 import wininput
 
 HERE = Path(__file__).resolve().parent
@@ -60,10 +61,11 @@ DEFAULT_CONFIG = {
     "only_when_game_focused": True,
     "cpu_threads": 4,  # recognition is short bursts; leave the other cores to the game
     "add_trailing_space": True,
-    "strip_trailing_period": True,
+    "punctuation": "guess",  # or "say": only what you say, and a last period (set in the game)
     "beep": True,
     "rumble": False,
     "max_chars": 255,
+    "check_for_updates": True,  # asks GitHub, at most twice a day
     # WoW doesn't pass the PS5 mic button to add-ons when the keyboard is closed,
     # so we tell the add-on what's happening with key combos it listens for.
     "signal_addon": True,
@@ -71,7 +73,10 @@ DEFAULT_CONFIG = {
     "signal_stop_key": "CTRL-SHIFT-F11",
     "signal_text_key": "CTRL-SHIFT-F9",   # your words are about to be typed
     "signal_done_key": "CTRL-SHIFT-F12",  # that was all of them (or there were none)
-    "signal_send_key": "CTRL-SHIFT-F8",   # send the message
+    # Send the message. With Enter in it, it also sends when WoW's own chat box is
+    # open (a reply, say): that box keeps every key to itself, so bindings don't run.
+    "signal_send_key": "CTRL-SHIFT-ENTER",
+    "signal_cancel_key": "CTRL-SHIFT-F7",  # throw it away
     "vocabulary": "",
     "replacements": {},
 }
@@ -154,6 +159,8 @@ def load_config() -> dict:
             cfg.update(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
         except json.JSONDecodeError as e:
             raise ConfigError(f"{CONFIG_PATH.name} has a mistake on line {e.lineno}: {e.msg}") from e
+    if cfg["signal_send_key"] == "CTRL-SHIFT-F8":  # before 0.14
+        cfg["signal_send_key"] = DEFAULT_CONFIG["signal_send_key"]
     return cfg
 
 
@@ -205,6 +212,8 @@ class Recorder:
         self.lock = threading.Lock()
         self.recording = False
         self.chunks: list[np.ndarray] = []
+        self.levels: collections.deque = collections.deque(maxlen=160)  # loudness, for the voice columns
+        self.loudest = 0.03
         try:
             self.rate = SAMPLE_RATE
             self.stream = self._open(device, SAMPLE_RATE)
@@ -226,11 +235,20 @@ class Recorder:
         with self.lock:
             if self.recording:
                 self.chunks.append(block)
+                for half in np.array_split(block, 2):
+                    self.levels.append(self._level(half))
             else:
                 self.preroll.append(block)
 
+    def _level(self, samples: np.ndarray) -> float:
+        """0 (quiet room) to 1 (as loud as you usually get)."""
+        loud = float(np.sqrt(np.mean(samples ** 2)))
+        self.loudest = max(0.03, loud, self.loudest * 0.998)  # adapts to quiet and loud mics
+        return min(1.0, max(0.0, loud - 0.003) / (self.loudest - 0.003)) ** 0.6
+
     def start(self) -> None:
         with self.lock:
+            self.levels.clear()
             self.chunks = list(self.preroll)
             self.recording = True
 
@@ -311,11 +329,20 @@ class Transcriber:
 
     # Whisper normally works on a fixed 30-second window, so "okay" costs as much
     # as a speech. We hand it only what you said plus a little silence, which is
-    # about three times faster, and redo it the normal way if it looks wrong.
+    # about three times faster. If it isn't sure, it looks again more carefully;
+    # only garbled results are redone the normal, slow way.
     WINDOW_MARGIN = 250  # frames of silence after the speech (100 = 1 second)
     MAX_FRAMES = 3000    # 30 seconds
+    SURE = -1.0          # average score per word piece; lower is a guess
 
     def transcribe(self, audio: np.ndarray, warm_up: bool = False) -> str:
+        text = self._transcribe(audio, warm_up)
+        once = punctuation.said_once(text, punctuation.voice_seconds(audio))
+        if once != text:
+            log(f'Written twice, but there was only time to say it once: "{text}"')
+        return once
+
+    def _transcribe(self, audio: np.ndarray, warm_up: bool = False) -> str:
         from faster_whisper.vad import get_speech_timestamps
         if not warm_up:
             speech = get_speech_timestamps(audio)
@@ -325,12 +352,28 @@ class Transcriber:
             audio = audio[max(0, speech[0]["start"] - pad): speech[-1]["end"] + pad]
         if len(audio) / 160 + self.WINDOW_MARGIN > self.MAX_FRAMES:
             return self._transcribe_full(audio)
-        text, sure = self._transcribe_short(audio)
-        return text if sure or warm_up else self._transcribe_full(audio)
+        encoded = self._encode_short(audio)
+        text, score, garbled = self._decode_short(encoded, len(audio))
+        if warm_up:
+            return ""
+        if not garbled and score < self.SURE:
+            again = self._decode_short(encoded, len(audio), beams=2)
+            log(f"Wasn't sure ({score:.2f}), looked again ({again[1]:.2f}).")
+            text, score, garbled = again
+        if garbled:
+            log("Garbled, redoing it the slow way.")
+            return self._transcribe_full(audio)
+        return text
 
-    def _transcribe_short(self, audio: np.ndarray) -> tuple[str, bool]:
-        """One quick pass. Returns (text, does it look right?)."""
+    def _encode_short(self, audio: np.ndarray):
+        """The slow half: turn the sound into what the model reads words from."""
         from faster_whisper.audio import pad_or_trim
+        features = self.model.feature_extractor(audio)
+        frames = min(self.MAX_FRAMES, (features.shape[-1] + self.WINDOW_MARGIN + 99) // 100 * 100)
+        return self.model.encode(pad_or_trim(features, frames))
+
+    def _decode_short(self, encoded, samples: int, beams: int = 1) -> tuple[str, float, bool]:
+        """Returns (text, how sure: 0 is best, is it garbled?)."""
         from faster_whisper.tokenizer import Tokenizer
         from faster_whisper.transcribe import get_compression_ratio, get_suppressed_tokens
         m = self.model
@@ -339,23 +382,22 @@ class Transcriber:
             self._tokenizer = Tokenizer(m.hf_tokenizer, multilingual, task="transcribe",
                                         language=(self.cfg["language"] or "en") if multilingual else "en")
             self._suppress = get_suppressed_tokens(self._tokenizer, [-1])
+            # You say the punctuation: don't let it write its own, or it can't be told apart.
+            marks = [i for word, i in m.hf_tokenizer.get_vocab().items()
+                     if re.search(r"[,.?!;:]", word) and not word.startswith("<|")]
+            self._no_marks = sorted({*self._suppress, *marks})
         tok = self._tokenizer
-        features = m.feature_extractor(audio)
-        frames = min(self.MAX_FRAMES, (features.shape[-1] + self.WINDOW_MARGIN + 99) // 100 * 100)
-        encoded = m.encode(pad_or_trim(features, frames))
         vocabulary = self.cfg["vocabulary"]
         prompt = m.get_prompt(tok, tok.encode(" " + vocabulary.strip()) if vocabulary else [],
                               without_timestamps=True)
         # Fast speech is about 5 tokens a second; far beyond that it's babbling.
-        limit = min(m.max_length, len(prompt) + 20 + len(audio) // SAMPLE_RATE * 10)
-        result = m.model.generate(encoded, [prompt], beam_size=1, max_length=limit,
-                                  return_scores=True, suppress_tokens=self._suppress)[0]
+        limit = min(m.max_length, len(prompt) + 20 + samples // SAMPLE_RATE * 10)
+        result = m.model.generate(encoded, [prompt], beam_size=beams, max_length=limit,
+                                  return_scores=True, suppress_tokens=self._no_marks if self.cfg["punctuation"] == "say" else self._suppress)[0]
         tokens = result.sequences_ids[0]
         text = tok.decode(tokens).strip()
-        sure = (len(prompt) + len(tokens) < limit - 1
-                and result.scores[0] > -1.0
-                and get_compression_ratio(text) < 2.4)
-        return text, sure
+        garbled = len(prompt) + len(tokens) >= limit - 1 or get_compression_ratio(text) > 2.4
+        return text, float(result.scores[0]), garbled
 
     def _transcribe_full(self, audio: np.ndarray) -> str:
         segments, _ = self.model.transcribe(
@@ -365,6 +407,7 @@ class Transcriber:
             vad_filter=True,
             condition_on_previous_text=False,
             initial_prompt=self.cfg["vocabulary"] or None,
+            suppress_tokens=self._no_marks if self.cfg["punctuation"] == "say" else [-1],
         )
         return " ".join(s.text.strip() for s in segments).strip()
 
@@ -407,18 +450,22 @@ def apply_channel_phrase(text: str) -> str:
     return text
 
 
-def clean_text(text: str, cfg: dict) -> str:
+def clean_text(text: str, cfg: dict, shouted: bool = False) -> str:
     text = " ".join(text.split())
     if re.sub(r"[^\w ]", "", text).strip().lower() in PHANTOM_PHRASES:
         return ""
+    say = cfg["punctuation"] == "say"
+    text = punctuation.say_marks(text, periods=say)
     if cfg.get("channel_phrases", True):
         text = apply_channel_phrase(text)
     for spoken, written in cfg["replacements"].items():
         pattern = r"(?<![\w'])" + re.escape(spoken) + r"(?![\w'])"
         text = re.sub(pattern, written.replace("\\", "\\\\"), text, flags=re.IGNORECASE)
-    if cfg["strip_trailing_period"] and text.endswith(".") and not text.endswith(".."):
-        text = text[:-1]
     text = text.replace("|", "/")  # WoW treats | as a formatting code
+    # Only the message itself: "/w Thrall " alone gets no period.
+    command = re.match(r"(?:/w\s+\S+\s*|/\S+\s*)?", text).group()
+    message = text[len(command):][:cfg["max_chars"] - len(command) - 1]  # space for the mark
+    text = command + (punctuation.end(message) if say else punctuation.finish(message, shouted))
     return text[: cfg["max_chars"]].strip()
 
 
@@ -428,6 +475,7 @@ def clean_text(text: str, cfg: dict) -> str:
 
 TAP_SECONDS = 0.35       # a press shorter than this is a tap
 MAX_TALK_SECONDS = 40.0  # a forgotten "tap to talk" stops by itself
+DOUBLE_SECONDS = 0.3     # a second tap this soon after the first cancels
 PENDING_SECONDS = 20.0   # how long a tap sends the message you're looking at (Bar.lua uses the same)
 
 
@@ -441,6 +489,9 @@ class VoiceSession:
         "tap"   tap to start, tap to finish
         "hold"  hold while you talk
     send_mode: "check" shows the message and a tap sends it; "send" sends it right away.
+
+    Canceling: double-tap the talk button, or press the cancel button if one is
+    chosen. after_cancel: "stop", or "listen" to start over right away.
     """
 
     def __init__(self, cfg: dict, on_status: Callable[[str], None] | None = None):
@@ -451,13 +502,21 @@ class VoiceSession:
         self.jobs: queue.Queue = queue.Queue()
         self.talk_mode = "both"
         self.send_mode = "check"
+        self.double_tap = True    # off when there's a cancel button
+        self.after_cancel = "stop"
         self.in_game_box = True   # the add-on shows the words (otherwise they go to any open text box)
         self.listening = False
         self.pressed_at: float | None = None  # button down since, if this press started the talking
         self.started_at = 0.0
         self.pending_until = 0.0  # a message is on screen, waiting for a tap to send it
+        self.send_at = 0.0        # a tap to send, waiting to see if it's a double-tap
+        self.double_until = 0.0   # a press before this is the second tap
+        self.canceling = False    # this press is that second tap
+        self.busy = False         # recognizing
+        self.canceled = 0         # talks up to this number were thrown away
         self.talk_id = 0
         self.last_tick = 0.0
+        self.loudness = punctuation.Loudness()
         threading.Thread(target=self._worker, daemon=True).start()
 
     @property
@@ -491,16 +550,28 @@ class VoiceSession:
     # ---- the talk button ------------------------------------------------------
 
     def press(self, pad=None) -> None:
+        now = time.monotonic()
         if self.listening:  # second tap
             self.finish(pad)
+            self.double_until = now + TAP_SECONDS + DOUBLE_SECONDS  # shortened when you let go
             return
         if not self.ready:
             return
         if self.cfg["only_when_game_focused"] and not game_in_front(self.cfg):
             return
+        # Listening starts either way, in case you hold the button and talk.
+        self.canceling = self.double_tap and now < self.double_until
+        self.double_until = 0.0
+        if self.canceling:
+            self._throw_away()
+        self.start(pad)
+        self.pressed_at = now
+
+    def start(self, pad=None) -> None:
         self.listening = True
         self.talk_id += 1
-        self.started_at = self.pressed_at = time.monotonic()
+        self.started_at = time.monotonic()
+        self.pressed_at = None
         self.recorder.start()
         self._signal("signal_start_key")
         beep(self.cfg, 880)
@@ -509,19 +580,51 @@ class VoiceSession:
         log(f"Listening... (in front: {wininput.foreground_process_name() or 'unknown'})")
 
     def release(self, pad=None) -> None:
+        now = time.monotonic()
+        if self.double_until > now:  # let go after the tap that finished talking
+            self.double_until = min(self.double_until, now + DOUBLE_SECONDS)
         if not self.listening or self.pressed_at is None:
             return
-        now = time.monotonic()
         tap = now - self.pressed_at < TAP_SECONDS
         self.pressed_at = None
-        if tap and now < self.pending_until:
+        canceling, self.canceling = self.canceling, False
+        if tap and canceling:
+            if self.after_cancel != "listen":  # else: already listening again
+                self._throw_away()
+        elif tap and now < self.pending_until:
             self.cancel()
-            self._signal("signal_send_key")
-            log("Tap: sent.")
+            if self.double_tap:
+                self.send_at = self.double_until = now + DOUBLE_SECONDS
+            else:
+                self._send()
         elif self.talk_mode == "tap" or (tap and self.talk_mode == "both"):
             pass  # keep listening until the next tap
         else:
             self.finish(pad)
+
+    def _send(self) -> None:
+        self.send_at = 0.0
+        self._signal("signal_send_key")
+        log("Tap: sent.")
+
+    def cancel_press(self) -> None:
+        """The cancel button. Does nothing when there's nothing to throw away."""
+        if not (self.listening or self.busy or self.send_at or time.monotonic() < self.pending_until):
+            return
+        self._throw_away()
+        if self.after_cancel == "listen" and self.ready:
+            self.start()
+
+    def _throw_away(self) -> None:
+        """Forget what you're saying, what's being worked out and what's on screen."""
+        self.canceled = self.talk_id
+        self.send_at = 0.0
+        self.cancel()
+        self.pending_until = 0.0
+        self._signal("signal_cancel_key")
+        beep(self.cfg, 400)
+        self.on_status("ready")
+        log("Canceled.")
 
     def finish(self, pad=None) -> None:
         """Done talking: recognize it."""
@@ -535,6 +638,7 @@ class VoiceSession:
         beep(self.cfg, 600)
         rumble(self.cfg, pad, 0.15, 50)
         self.on_status("thinking")
+        self.busy = True
         self.jobs.put((self.talk_id, audio, True, time.monotonic()))
 
     def cancel(self) -> None:
@@ -551,6 +655,8 @@ class VoiceSession:
     def tick(self) -> None:
         """Call often: hands over finished phrases while you're still talking."""
         now = time.monotonic()
+        if self.send_at and now >= self.send_at:
+            self._send()
         if not self.listening or not self.recorder or now - self.last_tick < 0.15:
             return
         self.last_tick = now
@@ -562,21 +668,34 @@ class VoiceSession:
         if part is not None:
             self.jobs.put((self.talk_id, part, False, 0.0))
 
+    def levels(self) -> list[float] | None:
+        """Loudness so far, for the voice columns; None when not listening."""
+        recorder = self.recorder
+        return list(recorder.levels) if self.listening and recorder else None
+
     # ---- recognizing and typing (its own thread) --------------------------------
 
     def _worker(self) -> None:
         said: dict[int, list[str]] = {}
+        shouted = False  # the last phrase
         while True:
             talk, audio, last, ended = self.jobs.get()
             for old in [t for t in said if t < talk]:
                 del said[old]  # canceled
             words = said.setdefault(talk, [])
             try:
-                text = self._recognize(audio)
+                text = "" if talk <= self.canceled else self._recognize(audio)
                 if text:
                     words.append(text)
-                if last:
-                    self._deliver(" ".join(words), ended)
+                    shouted = self.loudness.shouted(audio)
+                if last and self.send_mode == "send" and self.double_tap:
+                    while time.monotonic() < self.double_until:  # it might be a double-tap
+                        time.sleep(0.01)
+                if last and talk > self.canceled:
+                    self._deliver(" ".join(words), ended, shouted)
+                    if talk <= self.canceled:  # canceled while it was being typed
+                        self.pending_until = 0.0
+                        self._signal("signal_cancel_key")
             except Exception as e:
                 log(f"Speech recognition failed: {e}")
                 if last:
@@ -584,6 +703,7 @@ class VoiceSession:
                     self._signal("signal_done_key")
             if last:
                 said.pop(talk, None)
+                self.busy = talk < self.talk_id and not self.listening
                 if not self.listening:
                     self.on_status("ready")
 
@@ -595,9 +715,9 @@ class VoiceSession:
             return ""
         return transcriber.transcribe(audio)
 
-    def _deliver(self, said: str, ended: float) -> None:
+    def _deliver(self, said: str, ended: float, shouted: bool = False) -> None:
         cfg = self.cfg
-        text = clean_text(said, cfg)
+        text = clean_text(said, cfg, shouted)
         if not text:
             log("Heard nothing.")
             beep(cfg, 300, 120)
@@ -621,6 +741,8 @@ class VoiceSession:
                 pass
             elif self.send_mode == "send":
                 time.sleep(0.05)
+                if self.talk_id == self.canceled:
+                    return
                 self._signal("signal_send_key")
             else:
                 self.pending_until = time.monotonic() + PENDING_SECONDS

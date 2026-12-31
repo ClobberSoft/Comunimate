@@ -46,9 +46,9 @@ Settings → Sticks → **Stick style**:
 
 ## Channels
 
-D-Down cycles: **Auto** (Instance / Raid / Party / Say, whichever fits your group), Party, Raid, Instance, Guild, Say, Yell, General, Trade, **Reply** (whispers back to whoever whispered you last; the label shows their name).
+D-Down cycles: **Auto** (Instance / Raid / Party / Say, whichever fits your group), Party, Raid, Instance, Guild, Say, Yell, General, Trade, **Reply** (whispers back to whoever whispered you last; the label shows their name), then your own channels (communities and ones you made with `/join`).
 
-You can also start a message with a chat command: `/p`, `/ra`, `/i`, `/g`, `/s`, `/y`, `/1`, `/general`, `/trade`, `/w Name`, `/r`.
+You can also start a message with a chat command: `/p`, `/ra`, `/i`, `/g`, `/s`, `/y`, `/1`, `/general`, `/trade`, `/w Name`, `/r`, or your own channel's name, like `/moonwell`.
 
 ## Slash commands
 

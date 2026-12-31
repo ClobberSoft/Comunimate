@@ -2,6 +2,8 @@
 
 Your mascot sits on screen and reacts: **relaxed while you're quiet, shouting while you talk**. Click it to open the settings.
 
+When you talk, your mascot jumps into the [voice bar](Voice) and shouts from there, then goes back to its spot. Prefer a golden mic in the bar? Settings → Mascot → **In the voice bar**.
+
 ## Pick yours
 
 Settings → **Mascot**:

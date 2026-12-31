@@ -30,6 +30,8 @@ Download **`Comunimate-Setup.exe`**, run it, done. It also installs this add-on 
 - Speech recognition runs **on your own PC**. Nothing you say goes to the cloud, so your raid leader is the only one who has to hear your takes.
 - Windows may say *"Windows protected your PC"*. That's just because a small free project can't afford a code-signing certificate. Click **More info → Run anyway**.
 
+**Already have the helper from before 0.14.0? Update it once, with the same download.** Old versions put their own old add-on back over the new one from CurseForge, like a cat returning a dead mouse. From 0.14.0 on that's fixed, and it tells you in game when there's something new.
+
 **No helper? No problem.** Everything else (keyboard, swipe typing, mascots, settings) works straight from CurseForge. You'll just have to use your thumbs like an animal.
 
 ---
@@ -43,13 +45,18 @@ Press **L1 + R1 + D-Down** and a split keyboard pops up. Left stick steers a rin
 Hold L2, draw a squiggle through the letters, let go. It guesses the word **while you're still drawing**, adds the spaces, capitals and apostrophes for you, and leaves a **glowing trail** in your choice of eight colors or your class color. Yes, Paladins get pink. No, we will not be taking questions.
 
 ### 🎤 Talk instead of type *(needs the helper, see the big warning above)*
-Tap the mic button, talk, tap again. A golden mic pulses while it listens, your words pop up in a small bar, and one more tap sends them. **You can run, fight and panic the whole time.** It never touches your controls.
+Tap the mic button, talk, tap again. Your mascot jumps into the bar and yells along, columns bounce with your voice, your words pop up with actual punctuation, and one more tap sends them. Said something you'll regret? Double-tap to cancel. **You can run, fight and panic the whole time.** It never touches your controls.
 
 Pick the channel just by saying it:
 - *"Say in party chat, I'm out of mana"* → `/p I'm OOM`
 - *"Say in raid chat, pull in five"* → `/ra Pull in five`
 - *"Say in general chat, anyone selling bags?"* → `/general Anyone selling bags?`
 - *"Reply, on my way"* → whispers back whoever whispered you last
+
+### 🎡 The chat dial: who's going to hear this?
+A leather wheel on the voice bar shows exactly who gets your message, so your whisper stays a whisper. It picks **Reply** when someone whispered you and your **team** when you're in one. Turn it with the D-pad for the rest, your own communities and `/join` channels included.
+
+**Friend just came online?** D-pad right slides out a second wheel with everyone who's on, Battle.net friends too. Pick one and say hey before they can pretend to be AFK.
 
 Keyboard player? Set a **talk key** and yell at your keyboard instead. We don't judge.
 

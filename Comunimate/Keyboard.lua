@@ -643,6 +643,11 @@ function KB:BeginSecureSend(button)
 	end
 	local macro, err = ns.Chat:MacroFor(text, ns.Chat:ChannelAt(ns.db.channel))
 	if not macro then
+		local _, kind = ns.Chat:Parse(text, ns.Chat:ChannelAt(ns.db.channel))
+		if kind == "BN_WHISPER" or kind == "WHISPER" then  -- no slash command for them, and no need of one
+			self:SendMessage()
+			return false
+		end
 		self:SetStatus("|cffff7f40" .. err .. "|r", 8)
 		return false
 	end
@@ -712,7 +717,7 @@ KB.actions = {
 		self:RefreshKeys()
 	end,
 	CHANNEL = function(self)
-		ns.db.channel = ns.db.channel % ns.Chat:NumChannels() + 1
+		ns.db.channel = ns.Chat:NextChannel(ns.db.channel)
 		self:RefreshChannel()
 	end,
 	CLEAR = function(self) self.input:SetText("") end,

@@ -14,7 +14,27 @@
 	<Binding name="COMUNIMATE_VOICE_TEXT" category="ADDONS">
 		Comunimate_Voice("text")
 	</Binding>
+	<Binding name="COMUNIMATE_VOICE_CANCEL" category="ADDONS">
+		Comunimate_Voice("cancel")
+	</Binding>
+	<Binding name="COMUNIMATE_VOICE_NOTHING" category="ADDONS">
+	</Binding>
 	<Binding name="COMUNIMATE_VOICE_DONE" category="ADDONS">
 		Comunimate_Voice("done")
+	</Binding>
+	<Binding name="COMUNIMATE_DIAL_UP" category="ADDONS">
+		Comunimate_Dial(-1)
+	</Binding>
+	<Binding name="COMUNIMATE_DIAL_DOWN" category="ADDONS">
+		Comunimate_Dial(1)
+	</Binding>
+	<Binding name="COMUNIMATE_DIAL_RIGHT" category="ADDONS">
+		Comunimate_Dial("right")
+	</Binding>
+	<Binding name="COMUNIMATE_DIAL_LEFT" category="ADDONS">
+		Comunimate_Dial("left")
+	</Binding>
+	<Binding name="COMUNIMATE_DIAL_PICK" category="ADDONS">
+		Comunimate_Dial("pick")
 	</Binding>
 </Bindings>

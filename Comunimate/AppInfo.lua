@@ -1,0 +1,3 @@
+-- The Comunimate app writes this file: its version, and what's new if a newer one is out.
+local _, ns = ...
+ns.app = nil

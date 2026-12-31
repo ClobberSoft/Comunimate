@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.14.0: Say hey first
+
+**Already using Comunimate? Update the app too**, with Comunimate-Setup-0.14.0.exe. Apps from 0.13.0 and before put their own older add-on back over a newer one from CurseForge. Do it once: from now on it tells you when there's something new.
+
+- **The voice bar is now a thermometer:** a red bulb and a tube for your words.
+- **Your mascot does the shouting.** He jumps into the bulb and yells while you talk, calms down while your words are written, and goes back to his spot when you're done. Prefer the golden mic? Settings → Mascot → **In the voice bar**.
+- **The chat dial.** A leather wheel on the end of the bar shows who gets your message. Turn it with D-pad up and down and feel it click in your hands.
+- **Button prompts like the game's own** under the voice bar. The touch pad jumps on and off it, and shows on the bar when something else has the controller.
+- **It picks for you:** a reply when someone's waiting for one (Battle.net friends too), otherwise your team when you're in one. Your own pick sticks for 2 minutes. Say "Reply" or "Say in party chat" and the dial rolls there by itself.
+- **Say hey first.** Your friend just came online? D-pad right slides out a second wheel with everyone who's on, Battle.net friends too. Pick one with Cross (A on Xbox): it slides over your channel, and your words go to them. D-pad left goes back to the channels.
+- **Your own channels.** Communities you can chat in and channels you made with `/join` are on the dial and in the keyboard's channel list, by name and in their own color. Or just say it: "Say in Moonwell, anyone on?"
+- **Live voice columns.** While it listens, columns jump up from a straight line with your real voice, so you can see it's hearing you. After moving or resizing the bar, type `/reload` so they line up. Settings → Voice bar to turn them off.
+- **Cancel.** Double-tap the talk button to throw away what you said, while you talk or before you send it. Or pick a cancel button of its own, or click the x on the bar.
+- **After canceling**, you choose: Stop, or Start over (it listens again right away). Settings → Cancel.
+- **Replies:** with a reply (or any chat box) open, your words go straight into it, and now a tap sends it. No more reaching for Enter.
+- **Punctuation.** Every message now ends with something: a question mark if you asked, an exclamation point for a "Gz" or when you raise your voice, and a period for the rest. Rather be in charge? Settings → Voice → **Punctuation** → **I'll say it**: it only writes the marks you say ("comma", "question mark"...) and adds the last period.
+- **What's new, in game.** After an update, the add-on lists what you got (`/cm news` shows it again).
+- **No more missing out.** The app looks for new versions on GitHub, at most twice a day, and tells you in WoW and by the orc. If only the app or only the add-on is old, it says so, with what you're missing. `/cm update` has the link.
+- **Fixed:** the app put its own add-on over a newer one from CurseForge.
+- **Fixed:** short phrases were sometimes written twice.
+- **Fixed:** on a busy PC, your words could take a minute or more to show up.
+
 ## 0.13.0: Faster. Way faster.
 
 **Nearly 5x faster voice.** You stop talking, and about 0.6 seconds later your words are on screen. It used to take 3. Good luck beating that with your thumbs. *(Measured on the PC it's built on; yours may differ.)*

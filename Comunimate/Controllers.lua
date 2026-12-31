@@ -20,6 +20,7 @@ ns.Controllers = {
 			PADLSTICK = "l3", PADRSTICK = "r3", LSTICK = "lstick", RSTICK = "rstick",
 			PADDUP = "dpad_up", PADDDOWN = "dpad_down", PADDLEFT = "dpad_left", PADDRIGHT = "dpad_right",
 			PADFORWARD = "options", PADBACK = "create", PADSOCIAL = "mic", PAD5 = "mic",
+			DPAD_VERTICAL = "dpad_vertical", TOUCHPAD = "touchpad",
 		},
 		labels = {
 			PAD1 = c("7fa8ff", "Cross"),
@@ -43,6 +44,7 @@ ns.Controllers = {
 			PADLSTICK = "ls", PADRSTICK = "rs", LSTICK = "lstick", RSTICK = "rstick",
 			PADDUP = "dpad_up", PADDDOWN = "dpad_down", PADDLEFT = "dpad_left", PADDRIGHT = "dpad_right",
 			PADFORWARD = "menu", PADBACK = "view", PADSOCIAL = "share", PAD5 = "share",
+			DPAD_VERTICAL = "dpad_vertical", TOUCHPAD = "view",
 		},
 		labels = {
 			PAD1 = c("5fe08f", "A"),
@@ -66,6 +68,7 @@ ns.Controllers = {
 			PADLSTICK = "l3", PADRSTICK = "r3", LSTICK = "lstick", RSTICK = "rstick",
 			PADDUP = "dpad_up", PADDDOWN = "dpad_down", PADDLEFT = "dpad_left", PADDRIGHT = "dpad_right",
 			PADFORWARD = "menu", PADBACK = "view", PADSOCIAL = "dots",
+			DPAD_VERTICAL = "dpad_vertical", TOUCHPAD = "view",
 			PADPADDLE1 = "l4", PADPADDLE2 = "r4", PADPADDLE3 = "l5", PADPADDLE4 = "r5",
 		},
 		labels = {

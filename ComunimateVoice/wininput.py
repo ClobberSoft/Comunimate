@@ -142,12 +142,8 @@ def parse_combo(spec: str) -> tuple[list[int], int]:
     """'CTRL-SHIFT-F10' (WoW key binding format) -> ([modifier vks], key vk)."""
     parts = spec.upper().split("-")
     mods = [_MODIFIERS[p] for p in parts[:-1]]
-    key = parts[-1]
-    if key.startswith("F") and key[1:].isdigit() and 1 <= int(key[1:]) <= 24:
-        vk = 0x70 + int(key[1:]) - 1
-    elif len(key) == 1 and key.isalnum():
-        vk = ord(key)
-    else:
+    vk = WOW_KEY_VK.get(parts[-1])
+    if vk is None:
         raise ValueError(f"Unsupported key '{spec}'. Use something like CTRL-SHIFT-F10.")
     return mods, vk
 

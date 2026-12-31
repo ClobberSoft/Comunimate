@@ -24,17 +24,20 @@ import wininput
 import comunimate_voice as cv  # first: sets SDL options before pygame loads
 import addon_installer
 import orc_art
+import updates
+import voice_wave
 
 import psutil
 import pystray
 from PIL import Image
 
 APP_NAME = "Comunimate"
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 WIKI_URL = "https://github.com/ClobberSoft/Comunimate/wiki"
 KOFI_URL = "https://ko-fi.com/clobbersoft"
 SCAN_SECONDS = 2.0
+UPDATE_CHECK_SECONDS = 12 * 3600
 # Tray icon: two looks only (whistling orc on green, yelling orc on red while
 # the mic is on). Other states (waiting for WoW, loading...) are in the hover text.
 
@@ -115,7 +118,14 @@ class Helper:
         self.talk_key_held = False
         self.announced_ready = False
         self.downloading = False
+        self.latest: str | None = None  # the newest version, if that's newer than this one
+        self.news: list[str] = []
+        self.checked_updates: float | None = None
+        self.told: set[str] = set()
+        self.addon_dirs: list[Path] = []
         self.session = cv.VoiceSession(self.cfg, on_status=self.on_voice_status)
+        self.cancel_button: int | None = None
+        self.wave = voice_wave.VoiceWave(self.wave_levels, cv.log)
         self.icon = pystray.Icon(APP_NAME, tray_image("sleeping"), self.tooltip(), menu=self.build_menu())
 
     # ---- tray ---------------------------------------------------------------
@@ -145,6 +155,8 @@ class Helper:
         item = pystray.MenuItem
         return pystray.Menu(
             item(lambda _: self.detail, None, enabled=False),
+            item(lambda _: f"Download version {self.latest}", lambda: webbrowser.open(updates.DOWNLOAD_URL),
+                 visible=lambda _: bool(self.latest)),
             pystray.Menu.SEPARATOR,
             item("Start with Windows", self.toggle_startup, checked=lambda _: startup_enabled()),
             pystray.Menu.SEPARATOR,
@@ -170,11 +182,17 @@ class Helper:
 
     def on_voice_status(self, status: str) -> None:
         if status == "listening":
+            self.wave.wake.set()
             self.set_state("listening", "Listening...")
         elif status == "thinking":
             self.set_state("thinking", "Writing it down...")
         elif self.game_running and self.session.ready:
             self.set_state("ready", "Ready: press the mic button in WoW")
+
+    def wave_levels(self) -> list[float] | None:
+        """For the columns in the voice bar: only while listening with WoW in front."""
+        levels = self.session.levels()
+        return levels if levels is not None and cv.game_in_front(self.cfg) else None
 
     def wake(self) -> None:
         """WoW started: load the model and open the mic."""
@@ -207,6 +225,11 @@ class Helper:
         results = addon_installer.install(self.game_exes, force=force)
         for path, status in results:
             cv.log(f"Add-on {status}: {path}")
+        self.addon_dirs = [p for p, s in results if not s.startswith("failed")]
+        self.tell_addon()
+        if any(s == "newer" for p, s in results) and not self.latest:
+            self.tell_once("older", "Your WoW add-on is newer than this app, so voice may not work right. "
+                                    "Get the new app: github.com/ClobberSoft/Comunimate/releases")
         changed = [s for p, s in results if s in ("installed", "updated")]
         failed = [(p, s) for p, s in results if s.startswith("failed")]
         if changed:
@@ -218,6 +241,40 @@ class Helper:
             self.notify("Couldn't install the WoW add-on (see log). Try running WoW, then 'Reinstall WoW add-on'.")
         if not results and not quiet:
             self.notify("Couldn't find WoW: Forever yet. Start the game once and the add-on installs itself.")
+
+    def tell_once(self, about: str, message: str) -> None:
+        if about not in self.told:
+            self.told.add(about)
+            self.notify(message)
+
+    def tell_addon(self) -> None:
+        """Add-ons can't go online or see us: leave our version (and what's new) in its folder."""
+        text = updates.app_info(VERSION, self.latest, self.news)
+        for folder in self.addon_dirs:
+            try:
+                updates.write_info(folder, text)
+            except OSError as e:
+                cv.log(f"Couldn't leave a note for the add-on: {e}")
+
+    def check_updates(self) -> None:
+        """Asks GitHub, at most twice a day. Never in the way: no internet, no problem."""
+        now = time.monotonic()
+        if not self.cfg["check_for_updates"] or (
+                self.checked_updates is not None and now - self.checked_updates < UPDATE_CHECK_SECONDS):
+            return
+        self.checked_updates = now
+        try:
+            version, news = updates.look()
+        except Exception as e:
+            cv.log(f"Couldn't check for a new version: {e}")
+            return
+        if not updates.newer(version, VERSION):
+            return
+        self.latest, self.news = version, news
+        self.tell_addon()
+        self.icon.update_menu()
+        self.tell_once(version, f"Version {version} is out! " + "".join(f"\n- {n}" for n in news[:3])
+                       + "\nRight-click the orc to download it.")
 
     def prepare_model(self) -> None:
         if cv.model_is_downloaded(self.cfg):
@@ -243,6 +300,7 @@ class Helper:
     def startup_tasks(self) -> None:
         if self.config_problem:
             self.notify(f"Settings problem, using defaults: {self.config_problem}")
+        self.check_updates()
         self.install_addon(quiet=False)
         self.prepare_model()
 
@@ -287,7 +345,20 @@ class Helper:
         self.session.talk_mode = m.group(1) if m else "both"
         m = re.search(r'\["voiceSend"\]\s*=\s*"(check|send)"', text)
         self.session.send_mode = m.group(1) if m else "check"
+        m = re.search(r'\["punctuation"\]\s*=\s*"(guess|say)"', text)
+        self.cfg["punctuation"] = m.group(1) if m else "guess"
         self.session.in_game_box = not re.search(r'\["voiceOpensKeyboard"\]\s*=\s*false', text)
+        # A cancel button turns double-tap off.
+        m = re.search(r'\["cancelButton"\]\s*=\s*"([^"]+)"', text)
+        self.cancel_button = cv.WOW_PAD_SDL.get(m.group(1)) if m else None
+        self.session.double_tap = self.cancel_button is None
+        m = re.search(r'\["afterCancel"\]\s*=\s*"(stop|listen)"', text)
+        self.session.after_cancel = m.group(1) if m else "stop"
+        # Where the voice columns go: "left bottom width height" (see voice_wave.py).
+        m = re.search(r'\["voiceWaveAt"\]\s*=\s*"([\d. ]+)"', text)
+        at = tuple(float(v) for v in m.group(1).split()) if m else ()
+        off = re.search(r'\["voiceWaves"\]\s*=\s*false', text)
+        self.wave.where = at if len(at) == 4 and not off and self.session.in_game_box else None
         cv.log(f"Talking: {self.session.talk_mode}, then {self.session.send_mode}")
 
     def poll_talk_key(self) -> None:
@@ -314,7 +385,10 @@ class Helper:
     def run(self) -> None:
         cv.log(f"{APP_NAME} {VERSION} started.")
         try:  # the game always comes first when the processor is busy
-            psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+            # Not below normal: on a busy PC (a virus scan, say) Windows then gives us
+            # almost no time, and a sentence can take minutes. The game is protected by
+            # using only a few threads, in short bursts.
+            psutil.Process().nice(psutil.NORMAL_PRIORITY_CLASS)
         except psutil.Error:
             pass
         threading.Thread(target=self.icon.run, daemon=True).start()
@@ -334,6 +408,7 @@ class Helper:
                     pads.discard()
                     threading.Thread(target=self.install_addon, kwargs={"quiet": True}, daemon=True).start()
                     threading.Thread(target=self.wake, daemon=True).start()
+                    threading.Thread(target=self.check_updates, daemon=True).start()
                 elif not exes and self.game_running:
                     cv.log("WoW closed.")
                     self.game_running = False
@@ -342,6 +417,7 @@ class Helper:
 
                 if self.game_running:
                     self.read_game_settings()
+                    self.tell_addon()  # a tiny file; CurseForge blanks it when it updates the add-on
 
             events = pads.poll()
             if self.game_running:
@@ -351,6 +427,8 @@ class Helper:
                             self.session.press(pad)
                         else:
                             self.session.release(pad)
+                    elif button == self.cancel_button and kind == "down" and cv.game_in_front(self.cfg):
+                        self.session.cancel_press()
                 self.poll_talk_key()
                 self.session.tick()
             time.sleep(0.008 if self.game_running else 0.25)

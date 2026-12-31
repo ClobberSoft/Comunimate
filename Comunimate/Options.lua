@@ -81,9 +81,12 @@ local function set(key, value)
 	ns.db[key] = value
 	ns:ApplySettings(key)
 	-- The app reads these from WoW's saved settings, written on /reload.
-	if key == "talkMode" or key == "voiceSend" then
-		ns:Print("saved. Type /reload so the Comunimate app picks it up.")
-	end
+	if key == "talkMode" or key == "voiceSend" or key == "punctuation" or key == "afterCancel" or key == "voiceWaves" then O:ReloadNote() end
+	if key == "voiceBarScale" then O.placeNote = true end
+end
+
+function O:ReloadNote()
+	ns:Print("saved. Type /reload so the Comunimate app picks it up.")
 end
 
 ----------------------------------------------------------------------
@@ -377,6 +380,32 @@ local function makeTalkBind(row, def)
 	return b
 end
 
+-- The button that throws away what you said. Pressing it when one is set goes
+-- back to double-tapping the talk button.
+local function makeCancelBind(row, def)
+	local b = makeBind(row, def)
+	b:SetSize(190, 32)
+	function b:Refresh()
+		local waiting = O.capture == self
+		setEdgeColor(self, waiting and C.accent or C.line)
+		local button = ns.db.cancelButton
+		self.label:SetText(waiting and "|cffffd100Press a controller button...|r"
+			or button and (ns.ButtonIcon(button, 22) .. "  " .. ns.ButtonLabel(button))
+			or ("Double-tap " .. ns.ButtonIcon(ns.db.talkButton, 22)))
+	end
+	function b:Activate()
+		if ns.db.cancelButton then
+			ns.db.cancelButton = nil
+			ns:ApplySettings("cancelButton")
+			O:ReloadNote()
+			self:Refresh()
+		else
+			O:StartCapture(self, def)
+		end
+	end
+	return b
+end
+
 -- A web link people can copy (WoW doesn't let add-ons open a browser).
 -- Click or press it: the link is selected, ready for Ctrl+C.
 local function makeLink(row, def)
@@ -414,7 +443,7 @@ end
 local MAKERS = {
 	toggle = makeToggle, slider = makeSlider, choice = makeSegmented,
 	cycle = makeCycle, button = makeButton, bind = makeBind, talk = makeTalkBind,
-	link = makeLink,
+	link = makeLink, cancel = makeCancelBind,
 }
 
 local function bindRow(action, label)
@@ -433,8 +462,8 @@ local resetButtons = {
 
 local function channelChoices()
 	local list = {}
-	for i = 1, ns.Chat:NumChannels() do
-		list[i] = { i, ns.Chat:ChannelLabel(i) }
+	for i, choice in ipairs(ns.Chat:Choices()) do
+		list[i] = { choice, ns.Chat:ChannelLabel(choice) }
 	end
 	return list
 end
@@ -511,6 +540,9 @@ local PAGES = {
 			{ kind = "choice", key = "mascotStyle", label = "Style",
 				desc = "Cute cartoon, Epic war-painted hero, or Anime.",
 				choices = function() return ns.Mascot:StyleChoices() end },
+			{ kind = "choice", key = "bulbPicture", label = "In the voice bar",
+				desc = "Mascot: jumps into the bar and shouts while you talk. Mic: a golden microphone instead.",
+				choices = { { "mascot", "Mascot" }, { "mic", "Mic" } } },
 			{ kind = "preview", label = "Preview",
 				desc = "Left: quiet.  Right: talking (mic held)." },
 		},
@@ -564,6 +596,9 @@ local PAGES = {
 			{ kind = "choice", key = "voiceSend", label = "When you're done talking",
 				desc = "Check: see your words, then tap to send. /reload after changing.",
 				choices = { { "check", "Check first" }, { "send", "Send right away" } } },
+			{ kind = "choice", key = "punctuation", label = "Punctuation",
+				desc = "Say it: \"comma\", \"question mark\"... The last period is automatic. /reload after changing.",
+				choices = { { "guess", "Guess it" }, { "say", "I'll say it" } } },
 			{ kind = "choice", key = "voiceShowsKeyboard", label = "While you talk, show",
 				desc = "The small bar never gets in the way of playing. The keyboard takes over the controller.",
 				choices = { { false, "Small bar" }, { true, "Keyboard" } } },
@@ -576,20 +611,40 @@ local PAGES = {
 		},
 	},
 	{
+		label = "Cancel",
+		intro = "Throw away what you said, while you talk or before you send it.",
+		rows = {
+			{ kind = "cancel", label = "How to cancel",
+				desc = "Double-tap the talk button, or pick a button of its own (press again to go back)." },
+			{ kind = "choice", key = "afterCancel", label = "After canceling",
+				desc = "Stop: tap the mic to talk again. Start over: it listens again right away.",
+				choices = { { "stop", "Stop" }, { "listen", "Start over" } } },
+			{ kind = "info", label = "Picking a button of its own",
+				desc = "Out of combat, the button only cancels while the bar is up. In combat WoW won't let us borrow it, "
+					.. "so it also does its normal thing. Pick one that's safe to press in a fight." },
+			{ kind = "info", label = "While your words are on the bar",
+				desc = "Tap the talk button to send, hold it to add more. The dial shows who gets it: turn it, or start with "
+					.. "\"Reply\" or \"Say in party chat\"." },
+			{ kind = "info", label = "With the mouse",
+				desc = "Click the x on the bar, or right-click the bar, to throw away the words on it." },
+		},
+	},
+	{
 		label = "Voice bar",
 		intro = "The mic and text box you see while you talk. You can keep playing the whole time.",
 		rows = {
 			{ kind = "slider", key = "voiceBarScale", label = "Bar size", desc = "Make the bar bigger or smaller.",
 				min = 0.6, max = 1.6, step = 0.05, fmt = "%d%%", mult = 100 },
+			{ kind = "toggle", key = "voiceWaves", label = "Live voice columns",
+				desc = "They move with your voice while it listens. /reload after moving or resizing the bar." },
 			{ kind = "button", label = "Preview", desc = "Show the bar for 10 seconds. Drag it with the mouse to move it.",
 				text = "Show bar", run = function() ns.Voice:ShowPreview() end },
 			{ kind = "button", label = "Position", desc = "Put the bar back in its starting spot.",
-				text = "Reset position", run = function() ns.db.voiceBarPosition = nil; ns:ApplySettings("voiceBarPosition") end },
-			{ kind = "info", label = "Pick the channel by voice",
-				desc = "Start with \"Say in party chat\" (or raid, guild, say, yell, general, trade), or \"Reply\"." },
-			{ kind = "info", label = "While your words are on the bar",
-				desc = "Tap the talk button to send, hold it to add more, or open the keyboard to edit. "
-					.. "Right-click the bar to throw them away. They go away by themselves after 20 seconds." },
+				text = "Reset position", run = function() ns.db.voiceBarPosition = nil; ns:ApplySettings("voiceBarPosition"); ns.Voice:CheckWavePlace() end },
+			{ kind = "toggle", key = "dialPad", label = "Controller on the voice bar",
+				desc = "D-pad turns the chat dial (right: friends), touch pad jumps on and off the bar. Never in a fight." },
+			{ kind = "toggle", key = "dialTap", label = "Vibration at the dial",
+				desc = "A light tap in the controller for every notch." },
 		},
 	},
 	{
@@ -613,6 +668,10 @@ local PAGES = {
 			{ kind = "info", label = "Comunimate",
 				desc = "Chat with a controller: a split keyboard, WoW word suggestions and voice. "
 					.. "Type /cm to open the keyboard, /cm options for this window." },
+			{ kind = "link", label = "Get the latest version",
+				desc = "The app and the add-on in one. Click the link, then Ctrl+C to copy it. (Or right-click the orc in your "
+					.. "system tray.) /cm news shows what's new.",
+				url = "https://github.com/ClobberSoft/Comunimate/releases/latest" },
 			{ kind = "link", label = "Support Comunimate",
 				desc = "Comunimate is free. If it makes your game better, you can buy me a coffee on Ko-fi. "
 					.. "Click the link, then Ctrl+C to copy it. (Or right-click the orc in your system tray.)",
@@ -630,7 +689,7 @@ local PAGES = {
 local function makeRow(page, def, y)
 	local row = CreateFrame("Frame", nil, page)
 	local h = (def.kind == "info" and INFO_H) or (def.kind == "preview" and 140) or (def.kind == "bind" and 44) or ROW_H
-	if def.kind == "talk" then h = 52 end
+	if def.kind == "talk" then h = 44 elseif def.kind == "cancel" then h = 52 end
 	if def.kind == "link" then h = INFO_H end
 	row:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)
 	row:SetPoint("RIGHT", page, "RIGHT")
@@ -785,8 +844,8 @@ function O:Build()
 	self.tabs, self.pages = {}, {}
 	for i, def in ipairs(PAGES) do
 		local tab = CreateFrame("Button", nil, side)
-		tab:SetSize(SIDE_W - 1, 36)
-		tab:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -14 - (i - 1) * 38)
+		tab:SetSize(SIDE_W - 1, 33)
+		tab:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -10 - (i - 1) * 34.5)
 		tab.bg = tex(tab, "BACKGROUND", { 0, 0, 0, 0 })
 		tab.bg:SetAllPoints()
 		tab.bar = tex(tab, "ARTWORK", C.accent)
@@ -927,6 +986,14 @@ function O:FinishCapture(button)
 		ns.AssignButton("VOICE", button)  -- the keyboard shows "listening" on that button too
 		ns:ApplySettings("bindings")
 		talkNote()
+	elseif def.kind == "cancel" then
+		if button == ns.db.talkButton or ns.UNBINDABLE[button] then
+			ns:Print(ns.ButtonLabel(button) .. " can't be used for that.")
+		else
+			ns.db.cancelButton = button
+			ns:ApplySettings("cancelButton")
+			self:ReloadNote()
+		end
 	elseif ns.AssignButton(def.action, button) then
 		ns:ApplySettings("bindings")
 	else
@@ -998,6 +1065,17 @@ end
 function O:Hide()
 	self:StopCapture()
 	if self.frame then self.frame:Hide() end
+	if self.placeNote then  -- the bar was resized
+		self.placeNote = nil
+		ns.Voice:CheckWavePlace()
+	end
+end
+
+function O:ShowPage(name)
+	self:Show()
+	for i, def in ipairs(PAGES) do
+		if def.label == name then self:SelectPage(i) end
+	end
 end
 
 function O:Toggle()

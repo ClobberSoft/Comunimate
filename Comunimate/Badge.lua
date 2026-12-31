@@ -96,7 +96,13 @@ function B:ApplyLayout()
 	self.hint:SetShown(ns.db.badgeMovable and true or false)
 	self.ring:SetShown(ns.db.badgeFrame and true or false)
 	self:SetState(self.state)  -- picks up a new mascot
-	b:SetShown(ns.db.showBadge)
+	self:UpdateShown()
+end
+
+-- There's only one of him: while he's shouting in the voice bar, he's not here.
+function B:UpdateShown()
+	if not self.frame then return end
+	self.frame:SetShown(ns.db.showBadge and (ns.db.badgeMovable or not ns.Voice:HasMascot()) and true or false)
 end
 
 -- state: nil (quiet) | "listening" | "thinking" | "noapp"

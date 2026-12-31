@@ -19,6 +19,12 @@ The helper **sleeps until WoW is running**, then turns voice on. When WoW closes
 
 Download the newer installer and run it. Your settings, learned words and mascot choice are kept. The add-on in WoW is updated automatically. Type `/reload` if WoW was open.
 
+**You'll hear about new versions:** the app looks at the GitHub releases page when it starts and when WoW starts (at most twice a day). If there's a newer one, you get a Windows notification, a **Download version ...** line in the orc's menu, and a short list of what's new in WoW's chat. `/cm update` shows the link in game, `/cm news` what's new in your version. It never downloads or installs anything by itself.
+
+If you get the add-on from CurseForge, update the app too: they work as a pair. The add-on tells you if your app is older.
+
+To turn the check off: orc menu → **Open settings file**, set `check_for_updates` to `false`.
+
 ### Uninstalling
 
 Windows Settings → Apps → **Comunimate** → Uninstall. To remove the add-on too, delete `Interface\AddOns\Comunimate` from your WoW folder.

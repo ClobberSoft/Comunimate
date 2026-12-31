@@ -125,6 +125,21 @@ def dpad(active):
     return make
 
 
+def touchpad():
+    """The PS5 touch pad: wide, a little narrower at the bottom."""
+    img, d = canvas()
+    d.polygon([(10, 56), (246, 56), (226, 200), (30, 200)], fill=BG)
+    d.line([(10, 56), (246, 56), (226, 200), (30, 200), (10, 56)], fill=WHITE, width=12, joint="curve")
+    d.ellipse((104, 100, 152, 148), fill=WHITE)
+    return img
+
+
+def dpad_vertical():
+    img = dpad("up")()
+    img.paste(dpad("down")().crop((0, 160, S, S)), (0, 160))
+    return img
+
+
 def hamburger():
     img, d = canvas(); pill(d)
     for y in (96, 128, 160):
@@ -177,6 +192,7 @@ def mic(color=WHITE, bg=BG):
 COMMON = {
     "dpad_up": dpad("up"), "dpad_down": dpad("down"),
     "dpad_left": dpad("left"), "dpad_right": dpad("right"),
+    "dpad_vertical": dpad_vertical,
     "mic": mic(), "mic_live": mic(WHITE, (190, 40, 40, 255)),
 }
 
@@ -186,7 +202,7 @@ SETS = {
         "l1": pill_text("L1"), "r1": pill_text("R1"),
         "l2": pill_text("L2", trigger, 110), "r2": pill_text("R2", trigger, 110),
         "l3": stick("L3"), "r3": stick("R3"), "lstick": stick("L"), "rstick": stick("R"),
-        "options": hamburger, "create": create,
+        "options": hamburger, "create": create, "touchpad": touchpad,
     },
     "xbox": {
         "a": letter("A", XB_GREEN), "b": letter("B", XB_RED),
